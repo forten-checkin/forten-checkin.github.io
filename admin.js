@@ -302,7 +302,8 @@
     el.innerHTML = '<div class="empty">불러오는 중…</div>';
     try {
       const r = await call('admin.month', { ym: $('m-ym').value });
-      monthRows = r.records;
+      // 출근 기록 + 기록이 없는 휴가자·미체크자를 날짜·직원 순으로
+      monthRows = r.records.concat(r.absences).sort((a, b) => (a.date + a.empId).localeCompare(b.date + b.empId));
       if (!monthRows.length) { el.innerHTML = '<div class="empty">기록이 없습니다.</div>'; return; }
       el.innerHTML = '<table class="grid"><thead><tr><th>날짜</th><th>이름</th><th>인정 출근</th><th>퇴근 예정</th><th>스캔 시각</th><th>구분</th><th>메모</th></tr></thead><tbody>'
         + monthRows.map(x => '<tr><td>' + esc(x.date) + '</td><td>' + esc(x.name) + '</td><td><b>' + esc(x.slot) + '</b></td><td>' + esc(x.off) + '</td><td>' + esc(String(x.scanAt).slice(11, 16)) + '</td><td>' + esc(x.kind) + '</td><td>' + esc(x.memo) + '</td></tr>').join('')

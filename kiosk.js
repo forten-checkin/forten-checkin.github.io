@@ -1,12 +1,13 @@
 /* 공기계(출근 체크기): 07:30~10:05에만 카메라로 개인 QR을 읽고, 전원 체크 시 자동 종료 */
 (function () {
-  const { api, Clock, esc, boardHtml, toast, toMin } = window.Poten;
+  const { api, Clock, esc, boardHtml, toast, toMin, pad } = window.Poten;
   const LS = 'potenKiosk.v1';
   const $ = id => document.getElementById(id);
 
   let kiosk = load();
   let day = null;
   let active = false;
+  let camRun = 0;
   let stream = null;
   let detector = null;
   let busy = false;
@@ -112,6 +113,8 @@
     if (p.ss === 0) { // 화면 잔상 방지: 대기 화면 시계를 조금씩 이동
       $('sb-clock').style.transform = 'translate(' + (Math.random() * 40 - 20) + 'px,' + (Math.random() * 30 - 15) + 'px)';
     }
+    // 날짜가 바뀌면 전날 현황을 지우고 다시 불러옴(시험 모드는 TEST_DATE라 오늘과 다른 게 정상)
+    if (day && !day.test && day.date !== p.y + '-' + pad(p.m) + '-' + pad(p.d)) { day = null; apply(); loadStatus(); }
     if (day && !day.test && localState() !== lastLocalState) { lastLocalState = localState(); loadStatus(); }
     if (active && day) {
       const left = toMin(day.scanEnd) - Clock.minutes();
@@ -130,8 +133,11 @@
 
   async function startCamera() {
     active = true;
+    const run = ++camRun; // 준비하는 동안 꺼졌는지(또는 다시 켜졌는지) 구분
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      if (run !== camRun) { s.getTracks().forEach(t => t.stop()); return; }
+      stream = s;
       const v = $('video');
       v.srcObject = stream;
       await v.play();
@@ -141,9 +147,10 @@
           if (f.indexOf('qr_code') >= 0) detector = new window.BarcodeDetector({ formats: ['qr_code'] });
         } catch (e) { detector = null; }
       }
-      scanLoop();
+      scanLoop(run);
     } catch (e) {
-      active = false;
+      if (run !== camRun) return;
+      stopCamera();
       $('k-active').hidden = true;
       $('k-standby').hidden = false;
       $('sb-msg').innerHTML = '카메라를 켤 수 없습니다.<br>브라우저 카메라 권한을 허용해 주세요.<br><small>' + esc(e.message) + '</small>';
@@ -153,13 +160,14 @@
 
   function stopCamera() {
     active = false;
+    camRun++;
     if (stream) stream.getTracks().forEach(t => t.stop());
     stream = null;
     $('video').srcObject = null;
   }
 
-  async function scanLoop() {
-    if (!active) return;
+  async function scanLoop(run) {
+    if (run !== camRun) return;
     const v = $('video');
     if (!busy && v.readyState >= 2) {
       let text = null;
@@ -184,7 +192,7 @@
       if (text) await handle(text, at);
       else if (pend && Date.now() - pend.seen > 2500) hold(null);
     }
-    setTimeout(scanLoop, 160);
+    setTimeout(scanLoop, 160, run);
   }
 
   /** 첫 QR을 읽으면 화면에 '그대로 들고 계세요' 표시 */
@@ -224,13 +232,15 @@
     busy = true;
     showResult('wait', '<div class="big">확인 중…</div>', 0);
     try {
-      const r = await api('scan', Object.assign({ frames: frames }, creds()), 15000);
+      const r = await api('scan', Object.assign({ frames: frames }, creds()), 30000);
       day = r.day;
       renderBoard();
       cool[dev] = Date.now() + 15000;
       showResult('ok', '<div class="big">' + esc(r.name) + '</div><div class="sub">' + (r.already ? '이미 체크했습니다' : '출근 완료') + '</div>'
         + '<div class="state-times"><div><small>인정 출근</small><b>' + esc(r.slot) + '</b></div><div><small>퇴근 예정</small><b>' + esc(r.off) + '</b></div></div>', r.already ? 3000 : 3500);
       beep(true);
+      // 전원 체크 완료 → 메일·팀룸 발송은 결과를 보여 준 뒤 따로 요청(실패하면 서버가 5분 안에 처리)
+      if (day.allDone) api('kiosk.dispatch', creds(), 60000).catch(() => {});
     } catch (e) {
       cool[dev] = Date.now() + 5000;
       showResult('err', '<div class="big">체크되지 않았습니다</div><div class="msg">' + esc(e.message) + '</div>', 4000);
