@@ -206,7 +206,20 @@
 
   function renderWebhook(ov) {
     $('wh-now').innerHTML = ov.webhookSet ? '현재 연결: <code>' + esc(ov.webhookMasked || '저장됨') + '</code>' : '<span style="color:var(--missing)">아직 연결되지 않았습니다.</span>';
+    if (ov.telegram) renderTelegram(ov.telegram);
   }
+
+  function renderTelegram(t) {
+    $('tg-now').innerHTML = t.linked ? '현재 연결: <code>@' + esc(t.bot) + '</code>'
+      : t.link ? '마지막 단계입니다. 관리자 본인의 텔레그램에서 <a href="' + esc(t.link) + '" target="_blank" rel="noopener"><b>이 링크</b></a>를 열고 [시작]을 눌러 주세요. 연결되면 텔레그램으로 알려 드립니다.'
+      : '<span style="color:var(--missing)">아직 연결되지 않았습니다.</span>';
+  }
+  $('tg-save').onclick = async () => {
+    const token = $('tg-token').value.trim();
+    if (!token && !confirm('텔레그램 연결을 해제할까요?')) return;
+    try { const r = await call('admin.setTelegram', { token: token, apiUrl: window.Poten.CFG.API_URL }); $('tg-token').value = ''; renderTelegram(r.telegram); toast(token ? '봇을 확인했습니다. 링크를 열어 연결을 마쳐 주세요.' : '연결을 해제했습니다.', 'ok'); }
+    catch (e) { toast(e.message, 'err'); }
+  };
   $('wh-save').onclick = async () => {
     const url = $('wh-url').value.trim();
     if (!url && !confirm('웹훅 주소를 지울까요? 팀룸 발송이 멈춥니다.')) return;
