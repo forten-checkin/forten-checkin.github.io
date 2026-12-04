@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="style.css?v=2612041642">
+<title>출근체크 관리자</title>
+</head>
+<body>
+<div class="wrap wide">
+  <div class="top"><h1>출근체크 관리자 <span class="tag" id="role-tag" hidden>대리 입력</span></h1><button class="linkbtn" id="logout" hidden>로그아웃</button></div>
+
+  <section id="v-login" hidden>
+    <div class="card" style="max-width:420px">
+      <h2>관리자 키 입력</h2>
+      <p class="muted">앱스스크립트 setup() 실행 로그에 나온 관리자 키를 입력하세요.<br>대리 입력 키(issueDeputyKey 실행 로그)로 들어오면 일별 현황·수동 입력·시간 조정만 할 수 있습니다.</p>
+      <label class="field"><span>관리자 키</span><input id="l-key" type="password" autocomplete="off"></label>
+      <label class="check"><input type="checkbox" id="l-remember"> 이 기기에서 로그인 유지 (개인 PC에서만. 대리 입력 키는 유지되지 않음)</label>
+      <button class="btn block" id="l-btn">들어가기</button>
+    </div>
+  </section>
+
+  <section id="v-admin" hidden>
+    <div class="tabs">
+      <button data-tab="day" class="on">일별 현황</button>
+      <button data-tab="dev">휴대폰 등록</button>
+      <button data-tab="month">월별 기록</button>
+      <button data-tab="send">발송 설정</button>
+    </div>
+
+    <div data-pane="day">
+      <div class="toolbar">
+        <input type="date" id="d-date">
+        <button class="btn sm ghost" id="d-load">조회</button>
+        <button class="btn sm" id="d-add">수동 입력</button>
+      </div>
+      <div class="card send-card" id="send-panel" hidden></div>
+      <div class="card" id="d-board"></div>
+    </div>
+
+    <div data-pane="dev" hidden>
+      <div class="card">
+        <h2>직원 휴대폰</h2>
+        <p class="muted">[등록 QR]을 누르고 직원이 자기 휴대폰 카메라로 찍게 하세요. 새로 등록하면 그 직원의 이전 휴대폰은 자동으로 해제됩니다.</p>
+        <div id="dev-list"></div>
+      </div>
+      <div class="card">
+        <h2>출근 체크기(공기계)</h2>
+        <p class="muted">공기계에서 kiosk.html을 열고 관리자 키를 입력하면 등록됩니다.</p>
+        <div id="kiosk-list"></div>
+      </div>
+    </div>
+
+    <div data-pane="month" hidden>
+      <div class="toolbar">
+        <input type="month" id="m-ym">
+        <button class="btn sm ghost" id="m-load">조회</button>
+        <button class="btn sm" id="m-csv">엑셀(CSV) 내려받기</button>
+      </div>
+      <div class="card table-scroll" id="m-table"></div>
+    </div>
+
+    <div data-pane="send" hidden>
+      <div class="card">
+        <h2>관리자 부재 일정</h2>
+        <p class="muted">등록한 날짜에는 관리자 확인 없이 <b>전원 체크 순간</b> 또는 <b>체크 마감 직후(5분 이내)</b> 팀룸으로 자동 발송됩니다.
+          휴가시스템에 관리자 휴가가 승인돼 있거나, 관리자가 그날 주간근무가 아니거나, 마감까지 출근 체크를 하지 않은 날도 자동 발송됩니다.</p>
+        <div class="toolbar">
+          <input type="date" id="aw-from"> ~ <input type="date" id="aw-to">
+          <button class="btn sm" id="aw-add">부재 등록</button>
+        </div>
+        <div id="aw-list"></div>
+      </div>
+      <div class="card">
+        <h2>현황판 링크</h2>
+        <p class="muted">출근체크를 등록한 휴대폰에서는 현황판이 바로 열립니다. PC 등 다른 기기에서 볼 직원에게는 이 링크를 보내 주세요. 링크를 아는 사람은 이름과 출근 시각을 볼 수 있으니 직원에게만 공유하세요.</p>
+        <button class="btn sm" id="bd-copy">현황판 링크 복사</button>
+      </div>
+      <div class="card">
+        <h2>네이트온 팀룸 연결</h2>
+        <p class="muted">팀룸 메뉴 → 오픈 API 이용하기 → 새로 연결하기에서 받은 웹훅 주소를 아래에 붙여넣고 저장하세요.
+          주소는 시트가 아니라 스크립트 속성에 보관되며, 저장한 뒤에는 화면에 끝 4자리만 보입니다.</p>
+        <p class="muted" id="wh-now"></p>
+        <div class="toolbar">
+          <input id="wh-url" type="url" placeholder="https://teamroom.nate.com/api/webhook/…" autocomplete="off" style="flex:1;min-width:220px">
+          <button class="btn sm" id="wh-save">저장</button>
+        </div>
+        <button class="btn sm ghost" id="wh-test">팀룸에 테스트 메시지 보내기</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- 등록 QR 모달 -->
+<div class="modal" id="m-reg" hidden>
+  <div class="card center">
+    <h2 id="reg-title"></h2>
+    <div class="qr-box" id="reg-qr"></div>
+    <div class="bigcode" id="reg-code"></div>
+    <p class="muted" id="reg-left"></p>
+    <p class="muted" style="text-align:left">· 안드로이드: QR을 찍으면 바로 등록됩니다.<br>· 아이폰: QR을 찍은 뒤 안내대로 <b>홈 화면에 추가</b> → 앱을 열고 위 코드 입력.</p>
+    <button class="btn block ghost" id="reg-close">닫기</button>
+  </div>
+</div>
+
+<!-- 수동 입력 모달 -->
+<div class="modal" id="m-manual" hidden>
+  <div class="card">
+    <h2 id="mn-title">출근 수동 입력</h2>
+    <label class="field"><span>날짜</span><input type="date" id="mn-date"></label>
+    <label class="field"><span>직원</span><select id="mn-emp"></select></label>
+    <div class="slot-picks" id="mn-picks"></div>
+    <label class="field"><span>인정 출근</span><input type="time" id="mn-slot" step="1800" value="10:30"></label>
+    <label class="field"><span>퇴근 예정 (비우면 인정 출근 + 9시간)</span><input type="time" id="mn-off"></label>
+    <label class="field"><span>메모</span><input id="mn-memo" placeholder="예: 지각, 휴대폰 미지참"></label>
+    <p class="muted" id="mn-help">같은 날 기존 기록이 있으면 이 입력으로 대체됩니다.</p>
+    <label class="check" id="mn-notify-wrap" hidden><input type="checkbox" id="mn-notify" checked> 이미 팀룸에 발송된 날이라 정정 메시지를 보냅니다</label>
+    <div style="display:flex;gap:8px"><button class="btn ghost" id="mn-cancel" style="flex:1">취소</button><button class="btn" id="mn-save" style="flex:2">저장</button></div>
+  </div>
+</div>
+
+<script src="config.js?v=2612041642"></script>
+<script src="vendor/qrcode.js?v=2612041642"></script>
+<script src="common.js?v=2612041642"></script>
+<script src="admin.js?v=2612041642"></script>
+</body>
+</html>

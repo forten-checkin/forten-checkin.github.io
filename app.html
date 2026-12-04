@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#f2f4f8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="포텐 출근">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="style.css?v=2612041642">
+<title>포텐 출근</title>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>포텐 출근</h1>
+    <span class="who-am-i" id="whoami"></span>
+  </div>
+
+  <!-- 미등록: 등록 화면 -->
+  <section id="v-register" hidden>
+    <div class="card" id="ios-guide" hidden>
+      <h2>아이폰은 홈 화면 앱에서 등록해 주세요</h2>
+      <ol class="steps">
+        <li>사파리의 <b>공유 버튼</b>(□↑)을 누릅니다.<br>안 보이면 화면 아래 <b>⋯</b>을 먼저 누르세요.</li>
+        <li><b>홈 화면에 추가</b>를 누르고, <b>웹 앱으로 열기</b>는 켜진 채로 둡니다</li>
+        <li>홈 화면에 생긴 <b>포텐 출근</b> 앱을 엽니다</li>
+        <li>아래 등록 코드를 입력합니다</li>
+      </ol>
+      <div class="bigcode" id="ios-code"></div>
+      <p class="muted">등록은 꼭 홈 화면 앱에서 해 주세요. 사파리에서 등록하면 홈 화면 앱에는 적용되지 않습니다.</p>
+      <button class="linkbtn" id="ios-skip">그래도 이 브라우저에서 등록하기(비권장)</button>
+    </div>
+    <div class="card" id="reg-form">
+      <h2>휴대폰 등록</h2>
+      <p class="muted">관리자에게 받은 6자리 등록 코드를 입력하세요. 등록은 한 번만 하면 됩니다.</p>
+      <label class="field"><span>등록 코드</span><input id="reg-code" class="code-input" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+      <button class="btn block" id="reg-btn">등록하기</button>
+    </div>
+  </section>
+
+  <!-- 등록됨: 오늘 상태 -->
+  <section id="v-main" hidden>
+    <div class="hero" id="state"></div>
+    <div class="card" id="board"></div>
+    <p class="foot" id="devinfo"></p>
+  </section>
+</div>
+
+<script src="config.js?v=2612041642"></script>
+<script src="vendor/qrcode.js?v=2612041642"></script>
+<script src="common.js?v=2612041642"></script>
+<script src="app.js?v=2612041642"></script>
+</body>
+</html>

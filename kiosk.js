@@ -1,0 +1,302 @@
+/* 공기계(출근 체크기): 07:30~10:05에만 카메라로 개인 QR을 읽고, 전원 체크 시 자동 종료 */
+(function () {
+  const { api, Clock, esc, boardHtml, toast, toMin } = window.Poten;
+  const LS = 'potenKiosk.v1';
+  const $ = id => document.getElementById(id);
+
+  let kiosk = load();
+  let day = null;
+  let active = false;
+  let stream = null;
+  let detector = null;
+  let busy = false;
+  let last = { text: '', at: 0 };
+  let pend = null;          // 첫 번째로 읽은 QR(바뀐 QR을 하나 더 읽어야 전송)
+  const cool = {};          // 방금 처리한 휴대폰은 잠시 무시
+  let audioCtx = null;
+  let wakeLock = null;
+  let statusTimer = null;
+  let lastLocalState = '';
+  let lastError = '';
+
+  function load() { try { return JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { return null; } }
+  function creds() { return { kioskId: kiosk.kioskId, kioskToken: kiosk.kioskToken }; }
+
+  /* ───── 등록 ───── */
+  $('s-btn').onclick = async () => {
+    const key = $('s-key').value.trim();
+    if (!key) return toast('관리자 키를 입력해 주세요.', 'err');
+    const btn = $('s-btn');
+    btn.disabled = true; btn.textContent = '등록 중…';
+    try {
+      const r = await api('admin.registerKiosk', { adminKey: key, label: $('s-label').value.trim(), ua: navigator.userAgent });
+      kiosk = { kioskId: r.kioskId, kioskToken: r.kioskToken, label: $('s-label').value.trim() || '출근 체크기' };
+      localStorage.setItem(LS, JSON.stringify(kiosk));
+      try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+      start();
+    } catch (e) {
+      toast(e.message, 'err');
+    } finally {
+      btn.disabled = false; btn.textContent = '등록하기';
+    }
+  };
+
+  /* ───── 운영 ───── */
+  function start() {
+    $('v-setup').hidden = true;
+    $('v-run').hidden = false;
+    $('k-title').textContent = kiosk.label || '출근 체크기';
+    requestWakeLock();
+    tick();
+    loadStatus();
+    setInterval(tick, 1000);
+  }
+
+  async function loadStatus() {
+    clearTimeout(statusTimer);
+    try {
+      const r = await api('kiosk.status', creds());
+      day = r.day;
+      lastError = '';
+    } catch (e) {
+      if (/등록되지 않은 공기계/.test(e.message)) {
+        localStorage.removeItem(LS);
+        alertReset(e.message);
+        return;
+      }
+      lastError = e.message;
+    }
+    apply();
+    statusTimer = setTimeout(loadStatus, 60000);
+  }
+
+  function localState() {
+    if (!day || !day.scanDay) return 'none';
+    if (day.test) return day.windowState;
+    const now = Clock.minutes();
+    return now < toMin(day.scanStart) ? 'before' : now > toMin(day.scanEnd) ? 'after' : 'open';
+  }
+
+  function apply() {
+    const st = localState();
+    lastLocalState = st;
+    const on = !!day && st === 'open' && !day.allDone;
+    setActive(on);
+    renderBoard();
+    if (!on) renderStandby(st);
+  }
+
+  function renderBoard() {
+    const el = $('k-board');
+    if (day && day.scanDay) { el.hidden = false; el.innerHTML = boardHtml(day); }
+    else el.hidden = true;
+  }
+
+  function renderStandby(st) {
+    let msg = '';
+    if (lastError && !day) msg = '서버에 연결하지 못했습니다.<br>' + esc(lastError);
+    else if (!day) msg = '불러오는 중…';
+    else if (!day.scanDay) msg = esc(day.reason || '오늘은 탄력근무 출근 체크가 없습니다.') + '<br>체크일이 되면 자동으로 켜집니다.';
+    else if (day.allDone) msg = '오늘 출근 체크 완료<br>대상자 모두 체크했습니다.';
+    else if (st === 'before') msg = esc(day.scanStart) + '에 출근 체크가 시작됩니다.';
+    else if (st === 'after') msg = '오늘 출근 체크 시간이 끝났습니다.<br>지각은 관리자에게 수동 입력을 요청해 주세요.';
+    if (lastError && day) msg += '<br><small>' + esc(lastError) + '</small>';
+    $('sb-msg').innerHTML = msg;
+  }
+
+  function tick() {
+    const hm = Clock.hm();
+    $('k-clock').textContent = hm;
+    $('sb-clock').textContent = hm;
+    const p = Clock.seoulParts();
+    if (p.ss === 0) { // 화면 잔상 방지: 대기 화면 시계를 조금씩 이동
+      $('sb-clock').style.transform = 'translate(' + (Math.random() * 40 - 20) + 'px,' + (Math.random() * 30 - 15) + 'px)';
+    }
+    if (day && !day.test && localState() !== lastLocalState) { lastLocalState = localState(); loadStatus(); }
+    if (active && day) {
+      const left = toMin(day.scanEnd) - Clock.minutes();
+      $('k-left').textContent = day.scanEnd + '까지' + (left >= 0 && left <= 30 ? ' (' + left + '분 남음)' : '') + ' · 아직 ' + day.remaining + '명';
+    }
+    if (!wakeLock && !document.hidden) requestWakeLock();
+  }
+
+  /* ───── 카메라 ───── */
+  async function setActive(on) {
+    $('k-active').hidden = !on;
+    $('k-standby').hidden = on;
+    if (on && !active) await startCamera();
+    else if (!on && active) stopCamera();
+  }
+
+  async function startCamera() {
+    active = true;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      const v = $('video');
+      v.srcObject = stream;
+      await v.play();
+      if (!detector && 'BarcodeDetector' in window) {
+        try {
+          const f = await window.BarcodeDetector.getSupportedFormats();
+          if (f.indexOf('qr_code') >= 0) detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+        } catch (e) { detector = null; }
+      }
+      scanLoop();
+    } catch (e) {
+      active = false;
+      $('k-active').hidden = true;
+      $('k-standby').hidden = false;
+      $('sb-msg').innerHTML = '카메라를 켤 수 없습니다.<br>브라우저 카메라 권한을 허용해 주세요.<br><small>' + esc(e.message) + '</small>';
+      setTimeout(loadStatus, 15000);
+    }
+  }
+
+  function stopCamera() {
+    active = false;
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null;
+    $('video').srcObject = null;
+  }
+
+  async function scanLoop() {
+    if (!active) return;
+    const v = $('video');
+    if (!busy && v.readyState >= 2) {
+      let text = null;
+      const at = Clock.now(); // 이 화면을 읽은 시각
+      try {
+        if (detector) {
+          const codes = await detector.detect(v);
+          const same = pend && codes.find(c => c.rawValue.indexOf('PT2.' + pend.dev + '.') === 0);
+          if (codes.length) text = (same || codes[0]).rawValue;
+        } else if (window.jsQR) {
+          const c = $('canvas');
+          const scale = Math.min(1, 640 / (v.videoWidth || 640));
+          c.width = Math.round(v.videoWidth * scale);
+          c.height = Math.round(v.videoHeight * scale);
+          const ctx = c.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(v, 0, 0, c.width, c.height);
+          const img = ctx.getImageData(0, 0, c.width, c.height);
+          const r = window.jsQR(img.data, c.width, c.height, { inversionAttempts: 'dontInvert' });
+          if (r) text = r.data;
+        }
+      } catch (e) { /* 프레임 오류는 무시하고 다음 프레임 */ }
+      if (text) await handle(text, at);
+      else if (pend && Date.now() - pend.seen > 2500) hold(null);
+    }
+    setTimeout(scanLoop, 160);
+  }
+
+  /** 첫 QR을 읽으면 화면에 '그대로 들고 계세요' 표시 */
+  function hold(p) {
+    pend = p;
+    $('k-active').classList.toggle('k-active-hold', !!p);
+    $('k-guide').textContent = p ? '좋아요, 그대로 들고 계세요' : '출근 QR을 네모 칸에 비춰 주세요';
+  }
+
+  async function handle(text, at) {
+    const now = Date.now();
+    if (text.indexOf('PT2.') !== 0) {
+      if (text === last.text && now - last.at < 6000) return;
+      last = { text: text, at: now };
+      hold(null);
+      showResult('err', text.indexOf('PT1.') === 0
+        ? '<div class="big">앱을 새로 열어 주세요</div><div class="msg">휴대폰의 출근 앱이 예전 화면입니다.<br>완전히 닫았다가 다시 열어 주세요.</div>'
+        : '<div class="big">출근 QR이 아닙니다</div><div class="msg">포텐 출근 앱의 QR을 비춰 주세요.</div>', 3000);
+      beep(false);
+      return;
+    }
+    // 실시간 확인: 같은 휴대폰에서 서로 다른 QR 2개를 이어서 읽어야 함(캡처 화면은 바뀌지 않음)
+    const dev = text.split('.')[1];
+    if (cool[dev] > now) return;
+    if (!pend || pend.dev !== dev || now - pend.seen > 2500) { hold({ dev: dev, text: text, at: at, first: now, seen: now }); return; }
+    pend.seen = now;
+    if (text === pend.text) {
+      if (now - pend.first < 6000) return;
+      hold(null);
+      cool[dev] = now + 4000;
+      showResult('err', '<div class="big">움직이지 않는 QR입니다</div><div class="msg">캡처 화면은 인정되지 않습니다.<br>본인 휴대폰에서 출근 앱을 열어 비춰 주세요.</div>', 4000);
+      beep(false);
+      return;
+    }
+    const frames = [{ text: pend.text, at: pend.at }, { text: text, at: at }];
+    hold(null);
+    busy = true;
+    showResult('wait', '<div class="big">확인 중…</div>', 0);
+    try {
+      const r = await api('scan', Object.assign({ frames: frames }, creds()), 15000);
+      day = r.day;
+      renderBoard();
+      cool[dev] = Date.now() + 15000;
+      showResult('ok', '<div class="big">' + esc(r.name) + '</div><div class="sub">' + (r.already ? '이미 체크했습니다' : '출근 완료') + '</div>'
+        + '<div class="state-times"><div><small>인정 출근</small><b>' + esc(r.slot) + '</b></div><div><small>퇴근 예정</small><b>' + esc(r.off) + '</b></div></div>', r.already ? 3000 : 3500);
+      beep(true);
+    } catch (e) {
+      cool[dev] = Date.now() + 5000;
+      showResult('err', '<div class="big">체크되지 않았습니다</div><div class="msg">' + esc(e.message) + '</div>', 4000);
+      beep(false);
+    }
+  }
+
+  let resultTimer = null;
+  function showResult(type, html, ms) {
+    const el = $('k-result');
+    clearTimeout(resultTimer);
+    el.className = 'k-result ' + type;
+    el.innerHTML = html;
+    el.hidden = false;
+    if (ms) resultTimer = setTimeout(() => { el.hidden = true; busy = false; apply(); }, ms);
+  }
+
+  /* ───── 소리·화면 유지·전체화면 ───── */
+  function beep(ok) {
+    try {
+      if (!audioCtx) return;
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.frequency.value = ok ? 880 : 220;
+      o.connect(g); g.connect(audioCtx.destination);
+      g.gain.setValueAtTime(0.25, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + (ok ? 0.25 : 0.6));
+      o.start(); o.stop(audioCtx.currentTime + (ok ? 0.25 : 0.6));
+      if (navigator.vibrate) navigator.vibrate(ok ? 120 : [200, 80, 200]);
+    } catch (e) {}
+  }
+
+  async function requestWakeLock() {
+    try {
+      if ('wakeLock' in navigator && !wakeLock) {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      }
+    } catch (e) { wakeLock = null; }
+  }
+
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && kiosk) { requestWakeLock(); loadStatus(); } });
+
+  document.addEventListener('click', () => {
+    try { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+    try { if (!document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen(); } catch (e) {}
+    $('k-hint').hidden = true;
+  });
+
+  // 제목을 빠르게 3번 누르면 등록 해제
+  let taps = [];
+  $('k-title').addEventListener('click', () => {
+    const t = Date.now();
+    taps = taps.filter(x => t - x < 1200).concat(t);
+    if (taps.length >= 3 && window.confirm('이 기기의 출근 체크기 등록 정보를 지울까요?\n(다시 쓰려면 관리자 키로 재등록해야 합니다)')) {
+      localStorage.removeItem(LS);
+      location.reload();
+    }
+  });
+
+  function alertReset(msg) {
+    stopCamera();
+    $('v-run').hidden = true;
+    $('v-setup').hidden = false;
+    toast(msg, 'err');
+  }
+
+  window.Poten.configBanner();
+  if (kiosk) start(); else { $('v-setup').hidden = false; $('k-hint').hidden = true; }
+})();

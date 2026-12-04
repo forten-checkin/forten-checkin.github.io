@@ -1,0 +1,182 @@
+/* 개인 휴대폰 화면: 등록 + 2초마다 바뀌는 실시간 출근 QR */
+(function () {
+  const { api, Clock, esc, boardHtml, qrSvg, toast, toMin, pad } = window.Poten;
+  const LS = 'potenCheckinDevice.v1';
+  const STEP_MS = 2000; // 서버 Code.gs의 QR_STEP_MS와 같아야 함
+  const $ = id => document.getElementById(id);
+
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+
+  let cred = load();
+  let info = null;          // 마지막 서버 응답
+  let offlineMsg = '';
+  let renderedMode = '';
+  let renderedHtml = '';
+  let qrStep = -1;
+  let pollTimer = null;
+
+  function load() { try { return JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { return null; } }
+  function save(c) { localStorage.setItem(LS, JSON.stringify(c)); }
+
+  async function hmacHex(keyStr, msg) {
+    const enc = new TextEncoder();
+    const key = await crypto.subtle.importKey('raw', enc.encode(keyStr), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const sig = await crypto.subtle.sign('HMAC', key, enc.encode(msg));
+    return Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  /* ───── 등록 ───── */
+  function hashCode() { const m = location.hash.match(/reg=([A-Za-z0-9]{4,8})/); return m ? m[1].toUpperCase() : ''; }
+
+  function showRegister() {
+    $('v-register').hidden = false;
+    $('v-main').hidden = true;
+    $('whoami').textContent = '';
+    const code = hashCode() || sessionStorage.getItem('regCode') || '';
+    if (code) { sessionStorage.setItem('regCode', code); $('reg-code').value = code; }
+    if (isIOS && !standalone) {
+      $('ios-guide').hidden = false;
+      $('reg-form').hidden = true;
+      $('ios-code').textContent = code || '관리자에게 받은 6자리 코드';
+      $('ios-code').classList.toggle('text', !code);
+    }
+  }
+
+  $('ios-skip').onclick = () => { $('reg-form').hidden = false; $('ios-guide').hidden = true; };
+
+  $('reg-btn').onclick = async () => {
+    const code = $('reg-code').value.trim().toUpperCase();
+    if (code.length !== 6) return toast('6자리 등록 코드를 입력해 주세요.', 'err');
+    const btn = $('reg-btn');
+    btn.disabled = true; btn.textContent = '등록 중…';
+    try {
+      const bytes = crypto.getRandomValues(new Uint8Array(32));
+      const secret = Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+      const r = await api('register', { code: code, secret: secret, ua: navigator.userAgent });
+      cred = { deviceId: r.deviceId, secret: secret, empId: r.empId, name: r.name, at: Date.now() };
+      save(cred);
+      try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+      sessionStorage.removeItem('regCode');
+      history.replaceState(null, '', location.pathname);
+      toast(r.name + '님 휴대폰이 등록되었습니다.', 'ok');
+      startMain();
+    } catch (e) {
+      toast(e.message, 'err');
+    } finally {
+      btn.disabled = false; btn.textContent = '등록하기';
+    }
+  };
+
+  /* ───── 메인 ───── */
+  function startMain() {
+    $('v-register').hidden = true;
+    $('v-main').hidden = false;
+    $('whoami').textContent = cred.name + '님';
+    $('devinfo').textContent = '등록 기기 ' + cred.deviceId;
+    refresh();
+  }
+
+  async function refresh() {
+    clearTimeout(pollTimer);
+    try {
+      const r = await api('me', { deviceId: cred.deviceId });
+      if (!r.registered) {
+        localStorage.removeItem(LS);
+        cred = null;
+        toast('등록이 해제된 휴대폰입니다. 관리자에게 새 코드를 받아 다시 등록해 주세요.', 'err');
+        showRegister();
+        return;
+      }
+      info = r;
+      offlineMsg = '';
+    } catch (e) {
+      offlineMsg = e.message;
+    }
+    render();
+    // QR 화면에서는 출근 완료를 알아채려고 15초마다 확인(너무 잦으면 서버·휴가시스템 파일 호출이 늘어남)
+    pollTimer = setTimeout(refresh, mode() === 'qr' ? 15000 : 60000);
+  }
+
+  function windowState() {
+    const day = info && info.day;
+    const start = toMin(day ? day.scanStart : '07:30');
+    const end = toMin(day ? day.scanEnd : '10:05');
+    if (day && day.test) return day.windowState;
+    const now = Clock.minutes();
+    return now < start ? 'before' : now > end ? 'after' : 'open';
+  }
+
+  function mode() {
+    if (!info) return offlineMsg && windowState() === 'open' ? 'qr' : 'offline';
+    const me = info.me;
+    if (!me || me.status === 'leave') return 'none';
+    if (me.status === 'done') return 'done';
+    return windowState() === 'open' ? 'qr' : windowState();
+  }
+
+  function render() {
+    const m = mode();
+    const day = info && info.day;
+    const st = $('state');
+    let h = offlineMsg ? '<div class="notice err">' + esc(offlineMsg) + '</div>' : '';
+    const big = (t, msg) => '<div class="state-big">' + t + '</div>' + (msg ? '<p class="state-msg">' + msg + '</p>' : '');
+    if (m === 'qr') {
+      h += big('체크기에 비춰 주세요', '지문을 찍은 뒤, 2~3초 그대로 들고 계세요')
+        + '<div class="qr-box" id="qr"></div><div class="live" id="live"></div>'
+        + '<p class="state-msg">' + esc(day ? day.scanEnd : '10:05') + '까지 · 캡처 화면은 인정되지 않습니다</p>';
+    } else if (m === 'done') {
+      const me = info.me;
+      h += big('출근 완료')
+        + '<div class="state-times"><div><small>인정 출근</small><b>' + esc(me.slot) + '</b></div><div><small>퇴근 예정</small><b>' + esc(me.off) + '</b></div></div>'
+        + (me.kind === '수동' ? '<p class="state-msg">관리자가 입력한 기록입니다</p>' : '');
+    } else if (m === 'before') {
+      h += big(esc(day.scanStart) + '부터 찍을 수 있어요', '시간이 되면 QR이 자동으로 나옵니다');
+    } else if (m === 'after') {
+      h += big('체크 시간이 지났습니다', '관리자에게 수동 입력을 요청해 주세요');
+    } else if (m === 'none') {
+      h += big('오늘은 체크하지 않아도 됩니다', esc(info.reason));
+    } else {
+      h += big('불러오는 중…');
+    }
+    st.className = 'hero ' + m;
+    if (h !== renderedHtml) { st.innerHTML = renderedHtml = h; qrStep = -1; } // 같은 내용이면 QR이 깜빡이지 않도록 그대로 둠
+    if (m === 'done' && renderedMode === 'qr') {
+      try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) {}
+      toast('출근이 기록되었습니다.', 'ok');
+    }
+    renderedMode = m;
+    if (m === 'qr') tickQR();
+    $('board').innerHTML = day ? boardHtml(day) + '<div class="updated">' + Clock.hm() + ' 기준</div>' : '<div class="empty">현황을 불러오지 못했습니다.</div>';
+  }
+
+  async function drawQR() {
+    const step = Math.floor(Clock.now() / STEP_MS);
+    if (step === qrStep) return;
+    qrStep = step;
+    const sig = (await hmacHex(cred.secret, cred.deviceId + '.' + step)).slice(0, 20);
+    const el = $('qr');
+    if (el) el.innerHTML = qrSvg('PT2.' + cred.deviceId + '.' + step + '.' + sig, 8);
+  }
+
+  function tickQR() {
+    drawQR();
+    const p = Clock.seoulParts(), el = $('live');
+    if (el) el.textContent = pad(p.hh) + ':' + pad(p.mm) + ':' + pad(p.ss);
+  }
+
+  function tick() {
+    if (!cred) return;
+    const m = mode();
+    if (m !== renderedMode) { render(); if (m === 'qr') refresh(); return; }
+    if (m === 'qr') {
+      tickQR();
+    }
+  }
+
+  setInterval(tick, 250);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && cred) refresh(); });
+
+  window.Poten.configBanner();
+  if (cred) startMain(); else showRegister();
+})();

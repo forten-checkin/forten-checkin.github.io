@@ -1,0 +1,333 @@
+/* 관리자 화면: 일별 현황·수동 입력, 휴대폰 등록/해제, 월별 기록 */
+(function () {
+  const { api, Clock, esc, boardHtml, qrSvg, toast, pad } = window.Poten;
+  const LS = 'potenAdminKey.v1';
+  const $ = id => document.getElementById(id);
+
+  // 기본은 창(탭)을 닫으면 지워지는 sessionStorage. '로그인 유지'를 고른 관리자 키만 localStorage에 남김(대리 입력 키는 항상 세션만)
+  const store = {
+    get: () => { try { return localStorage.getItem(LS) || sessionStorage.getItem(LS) || ''; } catch (e) { return ''; } },
+    save: (k, remember) => { try { sessionStorage.setItem(LS, k); if (remember) localStorage.setItem(LS, k); else localStorage.removeItem(LS); } catch (e) { /* 저장 불가 브라우저 */ } },
+    clear: () => { try { localStorage.removeItem(LS); sessionStorage.removeItem(LS); } catch (e) { /* 무시 */ } },
+    remembered: () => { try { return !!localStorage.getItem(LS); } catch (e) { return false; } },
+  };
+  let key = store.get();
+  let remember = store.remembered();
+  let overview = null;
+  let dayEmployees = [];
+  let monthRows = [];
+  let regTimer = null;
+  let curSend = null;     // 일별 현황의 팀룸 발송 상태
+  let editing = null;     // 시간 조정 중인 기록
+  let role = 'admin';     // admin | deputy(대리 입력 키: 일별 현황·수동 입력·시간 조정만)
+
+  const call = (action, data) => api(action, Object.assign({ adminKey: key }, data || {}));
+  const todayStr = () => { const p = Clock.seoulParts(); return p.y + '-' + pad(p.m) + '-' + pad(p.d); };
+
+  /* ───── 로그인 ───── */
+  async function login(k) {
+    key = k;
+    try {
+      overview = await call('admin.overview');
+      role = overview.role || 'admin';
+      applyRole();
+      store.save(key, remember && role === 'admin');
+      $('v-login').hidden = true;
+      $('v-admin').hidden = false;
+      $('logout').hidden = false;
+      $('d-date').value = overview.today;
+      $('m-ym').value = overview.today.slice(0, 7);
+      loadDay();
+      if (role === 'admin') { renderDevices(); renderAway(overview.away); renderWebhook(overview); }
+    } catch (e) {
+      store.clear();
+      $('v-login').hidden = false;
+      $('v-admin').hidden = true;
+      if (k) toast(e.message, 'err');
+    }
+  }
+  const submitLogin = () => { remember = $('l-remember').checked; login($('l-key').value.trim()); };
+  $('l-btn').onclick = submitLogin;
+  $('l-key').addEventListener('keydown', e => { if (e.key === 'Enter') submitLogin(); });
+  $('logout').onclick = () => { store.clear(); location.reload(); };
+
+  /** 대리 입력 키: 일별 현황 탭만, 확정·발송·삭제 버튼 없음(서버도 거부) */
+  function applyRole() {
+    const deputy = role === 'deputy';
+    $('role-tag').hidden = !deputy;
+    document.querySelectorAll('.tabs button').forEach(b => { b.hidden = deputy && b.dataset.tab !== 'day'; });
+    document.body.classList.toggle('deputy', deputy);
+  }
+
+  /* ───── 탭 ───── */
+  document.querySelectorAll('.tabs button').forEach(b => {
+    b.onclick = () => {
+      document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+      document.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== b.dataset.tab; });
+      if (b.dataset.tab === 'month') loadMonth();
+      if (b.dataset.tab === 'dev') refreshDevices();
+      if (b.dataset.tab === 'send') refreshDevices();
+    };
+  });
+
+  /* ───── 일별 현황 ───── */
+  async function loadDay() {
+    const el = $('d-board');
+    el.innerHTML = '<div class="empty">불러오는 중…</div>';
+    try {
+      const r = await call('admin.day', { date: $('d-date').value });
+      dayEmployees = r.employees;
+      curSend = r.send;
+      renderSend(r.send);
+      const issues = (r.issues || []).length
+        ? '<div class="notice warn">휴가시스템 시트 확인 필요 — 휴가 판정이 틀릴 수 있습니다: ' + r.issues.map(esc).join(', ') + '</div>' : '';
+      el.innerHTML = issues + boardHtml(r.day, { admin: true }) + '<div class="updated">' + Clock.hm() + ' 기준</div>';
+    } catch (e) {
+      el.innerHTML = '<div class="notice err">' + esc(e.message) + '</div>';
+    }
+  }
+
+  /* ───── 팀룸 발송 패널 ───── */
+  function renderSend(s) {
+    const el = $('send-panel');
+    if (!s) { el.hidden = true; return; }
+    el.hidden = false;
+    let state, cls;
+    if (s.sent) { state = '발송 완료 ' + esc(String(s.sent.at).slice(11, 16)); cls = 'sent'; }
+    else if (s.ready && s.presence.present) { state = '관리자 확인 대기'; cls = 'wait'; }
+    else if (s.ready) { state = '자동 발송 대상'; cls = 'ready'; }
+    else { state = '집계 중'; cls = 'idle'; }
+    let h = '<div class="send-head"><h2>네이트온 팀룸 발송</h2><span class="send-state ' + cls + '">' + state + '</span></div>';
+    if (!s.webhookSet) h += '<div class="notice warn">팀룸 웹훅 주소가 아직 없습니다. 발송 설정 탭에서 저장해 주세요.</div>';
+    if (s.lastError && !s.sent) h += '<div class="notice err">최근 발송 실패: ' + esc(s.lastError) + '</div>';
+    const who = s.presence.adminName ? '확인 관리자 ' + esc(s.presence.adminName) + ' · ' : '';
+    if (s.sent) {
+      h += '<p class="muted">' + esc(s.sent.mode) + (s.corrections ? ' · 정정 ' + s.corrections + '건 발송' : '') + '<br>이후 시간 조정·수동 입력·삭제는 정정 메시지로 팀룸에 나갑니다.</p>';
+    } else if (s.presence.present) {
+      h += '<p class="muted">' + who + '출근함 → 내용을 확인하고 필요하면 아래 명단에서 [시간 조정] 후 [확정·발송]을 눌러주세요.'
+        + (s.deadline ? ' <b>' + esc(s.deadline) + '</b>까지 확정하지 않으면 자동 발송됩니다.' : '') + '</p>';
+      if (!s.ready) h += '<p class="muted">대상자 전원이 체크하거나 체크 마감 이후에 확정할 수 있습니다.</p>';
+    } else {
+      h += '<p class="muted">' + who + esc(s.presence.reason) + ' → 전원 체크 순간 또는 체크 마감 후 5분 이내에 자동 발송됩니다.</p>';
+    }
+    h += '<pre class="send-preview">' + esc(s.sent ? s.sent.text : s.preview) + '</pre>';
+    h += '<div class="send-actions">';
+    if (!s.sent && role === 'admin') h += '<button class="btn" id="send-go"' + (s.ready && s.webhookSet ? '' : ' disabled') + '>확정·발송</button>';
+    if (!s.sent && role !== 'admin') h += '<p class="muted">확정·발송은 관리자 키로만 할 수 있습니다. 관리자 부재 시에는 자동 발송됩니다.</p>';
+    h += '<button class="btn ghost" id="send-reload">새로고침</button></div>';
+    el.innerHTML = h;
+    const go = $('send-go');
+    if (go) go.onclick = confirmSend;
+    $('send-reload').onclick = loadDay;
+  }
+
+  async function confirmSend() {
+    if (!confirm('이 내용으로 네이트온 팀룸에 발송할까요?')) return;
+    const btn = $('send-go');
+    btn.disabled = true; btn.textContent = '발송 중…';
+    try {
+      await call('admin.confirmSend', { date: $('d-date').value });
+      toast('팀룸으로 발송했습니다.', 'ok');
+    } catch (e) { toast(e.message, 'err'); }
+    loadDay();
+  }
+  $('d-load').onclick = loadDay;
+  $('d-date').onchange = loadDay;
+  $('d-add').onclick = () => openManual('');
+
+  $('d-board').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-act]');
+    if (!b) return;
+    if (b.dataset.act === 'manual') openManual(b.dataset.emp);
+    if (b.dataset.act === 'adjust') openManual(b.dataset.emp, { recordId: b.dataset.rec, slot: b.dataset.slot, off: b.dataset.off, name: b.dataset.name });
+    if (b.dataset.act === 'delete') {
+      const sent = curSend && curSend.sent;
+      if (!confirm(b.dataset.name + '님의 이 날 출근 기록을 삭제할까요?' + (sent ? '\n팀룸에 정정 메시지가 발송됩니다.' : ''))) return;
+      try { const r = await call('admin.deleteRecord', { recordId: b.dataset.rec, notify: true }); toast(r.corrected ? '삭제하고 정정 메시지를 보냈습니다.' : '삭제했습니다.', 'ok'); loadDay(); }
+      catch (err) { toast(err.message, 'err'); loadDay(); }
+    }
+  });
+
+  /* ───── 수동 입력 ───── */
+  const PICKS = ['08:00', '08:30', '09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00'];
+
+  function openManual(empId, rec) {
+    editing = rec || null;
+    const emps = dayEmployees.length ? dayEmployees : (overview ? overview.employees : []);
+    $('mn-emp').innerHTML = emps.map(e => '<option value="' + esc(e.empId) + '">' + esc(e.name) + '</option>').join('');
+    if (empId) $('mn-emp').value = empId;
+    $('mn-date').value = $('d-date').value || todayStr();
+    $('mn-date').disabled = !!editing;
+    $('mn-emp').disabled = !!editing;
+    $('mn-title').textContent = editing ? editing.name + ' 인정시간 조정' : '출근 수동 입력';
+    $('mn-help').textContent = editing ? '스캔 기록은 그대로 두고 인정 출근·퇴근 예정만 바꿉니다. 변경 내역은 메모에 남습니다.' : '같은 날 기존 기록이 있으면 이 입력으로 대체됩니다.';
+    $('mn-slot').value = editing ? editing.slot : '10:30';
+    $('mn-off').value = '';
+    $('mn-memo').value = editing ? '' : '지각';
+    $('mn-notify-wrap').hidden = !(curSend && curSend.sent);
+    $('mn-notify').checked = true;
+    renderPicks();
+    $('m-manual').hidden = false;
+  }
+
+  function renderPicks() {
+    $('mn-picks').innerHTML = PICKS.map(t => '<button type="button" data-t="' + t + '" class="' + ($('mn-slot').value === t ? 'on' : '') + '">' + t + '</button>').join('');
+  }
+  $('mn-picks').addEventListener('click', e => {
+    const b = e.target.closest('button[data-t]');
+    if (!b) return;
+    $('mn-slot').value = b.dataset.t;
+    $('mn-off').value = '';
+    renderPicks();
+  });
+  $('mn-slot').addEventListener('input', renderPicks);
+  $('mn-cancel').onclick = () => { $('m-manual').hidden = true; };
+  $('mn-save').onclick = async () => {
+    const btn = $('mn-save');
+    btn.disabled = true;
+    try {
+      const notify = !$('mn-notify-wrap').hidden && $('mn-notify').checked;
+      const r = editing
+        ? await call('admin.adjust', { recordId: editing.recordId, slot: $('mn-slot').value, off: $('mn-off').value, memo: $('mn-memo').value, notify: notify })
+        : await call('admin.manual', { date: $('mn-date').value, empId: $('mn-emp').value, slot: $('mn-slot').value, off: $('mn-off').value, memo: $('mn-memo').value, notify: notify });
+      $('m-manual').hidden = true;
+      toast(r.corrected ? '저장하고 팀룸에 정정 메시지를 보냈습니다.' : '저장했습니다.', 'ok');
+      $('d-date').value = $('mn-date').value;
+      loadDay();
+    } catch (e) { toast(e.message, 'err'); }
+    finally { btn.disabled = false; }
+  };
+
+  /* ───── 휴대폰·공기계 ───── */
+  async function refreshDevices() {
+    if (role !== 'admin') return;
+    try { overview = await call('admin.overview'); renderDevices(); renderAway(overview.away); renderWebhook(overview); } catch (e) { toast(e.message, 'err'); }
+  }
+
+  function renderWebhook(ov) {
+    $('wh-now').innerHTML = ov.webhookSet ? '현재 연결: <code>' + esc(ov.webhookMasked || '저장됨') + '</code>' : '<span style="color:var(--missing)">아직 연결되지 않았습니다.</span>';
+  }
+  $('wh-save').onclick = async () => {
+    const url = $('wh-url').value.trim();
+    if (!url && !confirm('웹훅 주소를 지울까요? 팀룸 발송이 멈춥니다.')) return;
+    try { const r = await call('admin.setWebhook', { url: url }); $('wh-url').value = ''; renderWebhook(r); toast(url ? '저장했습니다. [테스트 메시지]로 확인해 보세요.' : '웹훅 주소를 지웠습니다.', 'ok'); }
+    catch (e) { toast(e.message, 'err'); }
+  };
+
+  function renderDevices() {
+    if (!overview) return;
+    $('dev-list').innerHTML = overview.employees.map(e => {
+      const d = e.device;
+      return '<div class="dev-row"><div><b>' + esc(e.name) + '</b> <span class="meta">' + esc(e.empId) + '</span><div class="meta">'
+        + (d ? '등록됨 · ' + esc(d.registeredAt) + ' · ' + esc(shortUa(d.info)) : '<span style="color:var(--missing)">미등록</span>') + '</div></div>'
+        + '<div class="acts"><button class="btn sm' + (d ? ' ghost' : '') + '" data-reg="' + esc(e.empId) + '" data-name="' + esc(e.name) + '">' + (d ? '재등록 QR' : '등록 QR') + '</button>'
+        + (d ? '<button class="btn sm danger" data-revoke="' + esc(d.deviceId) + '" data-name="' + esc(e.name) + '">해제</button>' : '') + '</div></div>';
+    }).join('');
+    $('kiosk-list').innerHTML = overview.kiosks.length ? overview.kiosks.map(k =>
+      '<div class="dev-row"><div><b>' + esc(k.label) + '</b><div class="meta">' + esc(k.deviceId) + ' · ' + esc(k.registeredAt) + '</div></div>'
+      + '<div class="acts"><button class="btn sm danger" data-revoke="' + esc(k.deviceId) + '" data-name="' + esc(k.label) + '">해제</button></div></div>'
+    ).join('') : '<div class="empty">등록된 공기계가 없습니다.</div>';
+  }
+
+  function shortUa(ua) {
+    ua = String(ua || '');
+    if (/iPhone/.test(ua)) return '아이폰';
+    if (/Android/.test(ua)) { const m = ua.match(/;\s*([^;)]+)\s+Build/); return '안드로이드' + (m ? ' ' + m[1] : ''); }
+    return ua.slice(0, 30);
+  }
+
+  document.querySelector('[data-pane="dev"]').addEventListener('click', async e => {
+    const reg = e.target.closest('button[data-reg]');
+    const rev = e.target.closest('button[data-revoke]');
+    if (reg) openReg(reg.dataset.reg, reg.dataset.name);
+    if (rev) {
+      if (!confirm(rev.dataset.name + ' 기기 등록을 해제할까요?\n해제된 기기는 더 이상 출근 체크를 할 수 없습니다.')) return;
+      try { await call('admin.revoke', { deviceId: rev.dataset.revoke }); toast('해제했습니다.', 'ok'); refreshDevices(); }
+      catch (err) { toast(err.message, 'err'); }
+    }
+  });
+
+  async function openReg(empId, name) {
+    try {
+      const r = await call('admin.regCode', { empId: empId });
+      const url = new URL('app.html', location.href).href + '#reg=' + r.code;
+      $('reg-title').textContent = r.name + '님 휴대폰 등록';
+      $('reg-qr').innerHTML = qrSvg(url, 6);
+      $('reg-code').textContent = r.code;
+      $('m-reg').hidden = false;
+      const until = Date.now() + r.expiresInSec * 1000;
+      clearInterval(regTimer);
+      const upd = () => {
+        const s = Math.max(0, Math.round((until - Date.now()) / 1000));
+        $('reg-left').textContent = s ? '코드 유효시간 ' + Math.floor(s / 60) + '분 ' + pad(s % 60) + '초 · 한 번만 사용 가능' : '코드가 만료되었습니다. 닫고 다시 발급하세요.';
+      };
+      upd();
+      regTimer = setInterval(upd, 1000);
+    } catch (e) { toast(e.message, 'err'); }
+  }
+  $('reg-close').onclick = () => { $('m-reg').hidden = true; clearInterval(regTimer); refreshDevices(); };
+
+  /* ───── 관리자 부재·팀룸 연결 ───── */
+  function renderAway(list) {
+    list = list || [];
+    $('aw-list').innerHTML = list.length ? list.map(x => '<div class="away-row"><span>' + esc(x.replace('~', ' ~ ')) + '</span><button class="btn sm danger" data-away="' + esc(x) + '">삭제</button></div>').join('')
+      : '<div class="empty">등록된 부재 일정이 없습니다.</div>';
+  }
+  $('aw-add').onclick = async () => {
+    const from = $('aw-from').value, to = $('aw-to').value || from;
+    if (!from) return toast('부재 시작 날짜를 선택해 주세요.', 'err');
+    try { const r = await call('admin.away', { op: 'add', from: from, to: to }); renderAway(r.away); $('aw-from').value = ''; $('aw-to').value = ''; toast('부재 일정을 등록했습니다.', 'ok'); }
+    catch (e) { toast(e.message, 'err'); }
+  };
+  $('aw-list').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-away]');
+    if (!b) return;
+    try { const r = await call('admin.away', { op: 'remove', value: b.dataset.away }); renderAway(r.away); toast('삭제했습니다.', 'ok'); }
+    catch (err) { toast(err.message, 'err'); }
+  });
+  $('bd-copy').onclick = async () => {
+    if (!overview || !overview.boardKey) return toast('setup을 한 번 실행하면 링크가 만들어집니다.', 'err');
+    const url = new URL('board.html', location.href.split('#')[0]).href + '#k=' + overview.boardKey;
+    try { await navigator.clipboard.writeText(url); toast('현황판 링크를 복사했습니다.', 'ok'); }
+    catch (e) { prompt('아래 링크를 복사해 주세요.', url); }
+  };
+  $('wh-test').onclick = async () => {
+    try { await call('admin.testWebhook'); toast('팀룸에 테스트 메시지를 보냈습니다.', 'ok'); }
+    catch (e) { toast(e.message, 'err'); }
+  };
+
+  /* ───── 월별 기록 ───── */
+  async function loadMonth() {
+    const el = $('m-table');
+    el.innerHTML = '<div class="empty">불러오는 중…</div>';
+    try {
+      const r = await call('admin.month', { ym: $('m-ym').value });
+      monthRows = r.records;
+      if (!monthRows.length) { el.innerHTML = '<div class="empty">기록이 없습니다.</div>'; return; }
+      el.innerHTML = '<table class="grid"><thead><tr><th>날짜</th><th>이름</th><th>인정 출근</th><th>퇴근 예정</th><th>스캔 시각</th><th>구분</th><th>메모</th></tr></thead><tbody>'
+        + monthRows.map(x => '<tr><td>' + esc(x.date) + '</td><td>' + esc(x.name) + '</td><td><b>' + esc(x.slot) + '</b></td><td>' + esc(x.off) + '</td><td>' + esc(String(x.scanAt).slice(11, 16)) + '</td><td>' + esc(x.kind) + '</td><td>' + esc(x.memo) + '</td></tr>').join('')
+        + '</tbody></table>';
+    } catch (e) {
+      el.innerHTML = '<div class="notice err">' + esc(e.message) + '</div>';
+    }
+  }
+  $('m-load').onclick = loadMonth;
+  $('m-ym').onchange = loadMonth;
+
+  $('m-csv').onclick = () => {
+    if (!monthRows.length) return toast('먼저 조회해 주세요.', 'err');
+    // 엑셀에서 =,+,-,@ 로 시작하는 값이 수식으로 실행되지 않도록 앞에 ' 를 붙임
+    const q = v => { let t = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+    const lines = [['날짜', '이름', '직원ID', '인정출근', '퇴근예정', '스캔시각', '구분', '메모'].map(q).join(',')]
+      .concat(monthRows.map(x => [x.date, x.name, x.empId, x.slot, x.off, x.scanAt, x.kind, x.memo].map(q).join(',')));
+    const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '출근기록_' + $('m-ym').value + '.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+
+  window.Poten.configBanner();
+  if (key) login(key); else $('v-login').hidden = false;
+})();

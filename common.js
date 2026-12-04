@@ -1,0 +1,136 @@
+/* 공통 유틸: API 호출, 현황판 렌더링, 시간 보정 */
+(function () {
+  const CFG = window.APP_CONFIG || {};
+  const configured = CFG.API_URL && CFG.API_URL.indexOf('여기에_배포_ID') < 0;
+
+  async function api(action, data, timeoutMs) {
+    if (!configured) throw new Error('config.js에 앱스스크립트 주소(API_URL)를 먼저 입력해 주세요.');
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs || 20000);
+    const sentAt = Date.now();
+    try {
+      const res = await fetch(CFG.API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(Object.assign({ action: action }, data || {})),
+        signal: ctrl.signal,
+        redirect: 'follow',
+      });
+      const j = await res.json();
+      if (!j.ok) throw new Error(j.error || '요청을 처리하지 못했습니다.');
+      if (j.serverNow) Clock.sync(j.serverNow, sentAt);
+      return j;
+    } catch (e) {
+      if (e.name === 'AbortError') throw new Error('서버 응답이 늦습니다. 잠시 후 다시 시도해 주세요.');
+      if (e instanceof TypeError) throw new Error('서버에 연결할 수 없습니다. 인터넷 연결을 확인해 주세요.');
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /* 서버 시각 기준으로 맞춘 시계 (휴대폰 시계가 조금 틀려도 QR이 맞게 생성되도록) */
+  const Clock = {
+    offset: Number(sessionStorage.getItem('clockOffset') || 0),
+    // 응답이 오가는 시간만큼 오차가 있으므로, 기기 시계가 그 오차 범위 안이면 기기 시계를 그대로 씁니다.
+    sync(serverNow, sentAt) {
+      const lo = serverNow - Date.now(), hi = serverNow - sentAt;
+      this.offset = lo <= 0 && hi >= 0 ? 0 : lo + Math.min(300, (hi - lo) / 2);
+      try { sessionStorage.setItem('clockOffset', String(this.offset)); } catch (e) {}
+    },
+    now() { return Date.now() + this.offset; },
+    seoulParts(ms) {
+      const d = new Date((ms || this.now()) + 9 * 3600 * 1000);
+      return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate(), hh: d.getUTCHours(), mm: d.getUTCMinutes(), ss: d.getUTCSeconds(), wd: d.getUTCDay() };
+    },
+    hm(ms) { const p = this.seoulParts(ms); return pad(p.hh) + ':' + pad(p.mm); },
+    minutes(ms) { const p = this.seoulParts(ms); return p.hh * 60 + p.mm; },
+  };
+
+  function pad(n) { return ('0' + n).slice(-2); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function toMin(hm) { const m = String(hm || '').match(/(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; }
+
+  function dateKo(date, weekday) {
+    const p = String(date || '').split('-');
+    if (p.length < 3) return date || '';
+    return Number(p[1]) + '월 ' + Number(p[2]) + '일' + (weekday ? ' (' + weekday + ')' : '');
+  }
+
+  const STATUS = {
+    done: { text: '출근', cls: 'done' },
+    pending: { text: '대기', cls: 'pending' },
+    missing: { text: '미체크', cls: 'missing' },
+    leave: { text: '휴가', cls: 'leave' },
+  };
+
+  /** 현황판 HTML. opts.admin=true면 스캔 시각과 버튼 표시 */
+  function boardHtml(day, opts) {
+    opts = opts || {};
+    if (!day) return '';
+    let h = '<div class="board-head"><div class="board-date">' + esc(dateKo(day.date, day.weekday)) + '</div>';
+    if (day.scanDay) h += '<div class="board-sub">' + esc(day.dayType) + ' · 체크 ' + esc(day.scanStart) + '~' + esc(day.scanEnd) + '</div>';
+    h += '</div>';
+    if (day.test) h += '<div class="notice warn">테스트 모드로 동작 중입니다 (출근설정의 TEST_DATE)</div>';
+    if (!day.scanDay) return h + '<div class="empty">' + esc(day.reason || '오늘은 탄력근무 출근 체크가 없습니다.') + '</div>';
+
+    const cnt = { done: 0, pending: 0, leave: 0 };
+    day.people.forEach(p => { cnt[p.status] = (cnt[p.status] || 0) + 1; });
+    h += '<div class="board-sum"><span class="c-done">출근 <b>' + cnt.done + '</b></span><span class="' + (day.windowState === 'after' && cnt.pending ? 'c-missing">' : 'c-pending">') + (day.windowState === 'after' ? '미체크' : '대기') + ' <b>' + cnt.pending + '</b></span><span class="c-leave">휴가 <b>' + cnt.leave + '</b></span></div>';
+    h += '<ul class="board-list">';
+    day.people.forEach(p => {
+      let st = p.status;
+      if (st === 'pending' && day.windowState === 'after') st = 'missing';
+      const s = STATUS[st];
+      h += '<li class="row ' + s.cls + '">';
+      h += '<div class="who"><span class="name">' + esc(p.name) + '</span>';
+      if (p.leave) h += '<span class="note">' + esc(p.leave) + '</span>';
+      if (p.leavePending) h += '<span class="note pend">' + esc(p.leavePending) + '</span>';
+      if (p.kind === '수동') h += '<span class="tag">수동</span>';
+      if (opts.admin && p.scanAt) h += '<span class="note">스캔 ' + esc(String(p.scanAt).slice(11, 16)) + (p.memo ? ' · ' + esc(p.memo) : '') + '</span>';
+      h += '</div>';
+      // 출근 기록이 있거나, 휴가(앞 반차 등)로 제외된 사람은 휴가 신청 때 고른 출근 시각 기준 인정 시각 표시
+      const fromLeave = p.slotFrom === 'leave';
+      h += '<div class="times' + (fromLeave ? ' from-leave' : '') + '"' + (fromLeave ? ' title="휴가 신청 때 고른 출근 시각 기준"' : '') + '>' + (p.slot ? '<b>' + esc(p.slot) + '</b><span class="arrow">→</span><b>' + esc(p.off) + '</b>' : '') + '</div>';
+      h += '<span class="badge ' + s.cls + '">' + s.text + '</span>';
+      if (opts.admin) {
+        h += '<div class="row-actions">';
+        if (p.recordId) {
+          h += '<button class="btn sm" data-act="adjust" data-rec="' + esc(p.recordId) + '" data-emp="' + esc(p.empId) + '" data-name="' + esc(p.name) + '" data-slot="' + esc(p.slot) + '" data-off="' + esc(p.off) + '">시간 조정</button>';
+          h += '<button class="btn sm ghost" data-act="delete" data-rec="' + esc(p.recordId) + '" data-name="' + esc(p.name) + '">기록 삭제</button>';
+        } else {
+          h += '<button class="btn sm" data-act="manual" data-emp="' + esc(p.empId) + '" data-name="' + esc(p.name) + '">수동 입력</button>';
+        }
+        h += '</div>';
+      }
+      h += '</li>';
+    });
+    return h + '</ul>';
+  }
+
+  function qrSvg(text, cell) {
+    const qr = window.qrcode(0, 'M');
+    qr.addData(text);
+    qr.make();
+    return qr.createSvgTag({ cellSize: cell || 8, margin: 2 * (cell || 8), scalable: true });
+  }
+
+  function toast(msg, type) {
+    let el = document.getElementById('toast');
+    if (!el) { el = document.createElement('div'); el.id = 'toast'; document.body.appendChild(el); }
+    el.className = 'toast show ' + (type || '');
+    el.textContent = msg;
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { el.className = 'toast'; }, 3500);
+  }
+
+  function configBanner() {
+    if (configured) return;
+    const b = document.createElement('div');
+    b.className = 'notice err';
+    b.textContent = 'config.js에 앱스스크립트 주소(API_URL)가 아직 입력되지 않았습니다.';
+    document.body.prepend(b);
+  }
+
+  window.Poten = { api, Clock, pad, esc, toMin, dateKo, boardHtml, qrSvg, toast, configured, configBanner, CFG };
+})();
