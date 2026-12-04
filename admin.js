@@ -162,7 +162,7 @@
     $('mn-title').textContent = editing ? editing.name + ' 인정시간 조정' : '출근 수동 입력';
     $('mn-help').textContent = editing ? '스캔 기록은 그대로 두고 인정 출근·퇴근 예정만 바꿉니다. 변경 내역은 메모에 남습니다.' : '같은 날 기존 기록이 있으면 이 입력으로 대체됩니다.';
     $('mn-slot').value = editing ? editing.slot : '10:30';
-    $('mn-off').value = '';
+    $('mn-off').value = editing ? editing.off : ''; // 출근 시각을 바꾸면 비워져 +9시간으로 다시 계산
     $('mn-memo').value = editing ? '' : '지각';
     $('mn-notify-wrap').hidden = !(curSend && curSend.sent);
     $('mn-notify').checked = true;
@@ -180,7 +180,7 @@
     $('mn-off').value = '';
     renderPicks();
   });
-  $('mn-slot').addEventListener('input', renderPicks);
+  $('mn-slot').addEventListener('input', () => { $('mn-off').value = ''; renderPicks(); });
   $('mn-cancel').onclick = () => { $('m-manual').hidden = true; };
   $('mn-save').onclick = async () => {
     const btn = $('mn-save');
