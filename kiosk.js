@@ -295,9 +295,18 @@
 
   document.addEventListener('visibilitychange', () => { if (!document.hidden && kiosk) { requestWakeLock(); loadStatus(); } });
 
+  // 설치한 앱(홈 화면 아이콘)에서는 누르지 않아도 소리가 켜짐 → 아침에 자동으로 다시 열려도 삑 소리가 남
+  function prepareSound() {
+    try { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+    setTimeout(() => { if (audioCtx && audioCtx.state === 'running') $('k-hint').hidden = true; }, 500);
+  }
+
   document.addEventListener('click', () => {
     wake();
-    try { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      else if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    } catch (e) {}
     try { if (!document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen(); } catch (e) {}
     $('k-hint').hidden = true;
   });
@@ -321,5 +330,5 @@
   }
 
   window.Poten.configBanner();
-  if (kiosk) start(); else { $('v-setup').hidden = false; $('k-hint').hidden = true; }
+  if (kiosk) { start(); prepareSound(); } else { $('v-setup').hidden = false; $('k-hint').hidden = true; }
 })();
