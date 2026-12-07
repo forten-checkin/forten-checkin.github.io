@@ -19,6 +19,8 @@
   let statusTimer = null;
   let lastLocalState = '';
   let lastError = '';
+  let lastActive = Date.now(); // 마지막으로 QR을 읽거나 화면을 누른 때
+  const IDLE_MS = 3 * 60000;   // 이만큼 아무 일이 없으면 화면을 어둡게(잔상 방지). 카메라는 계속 QR을 찾음
 
   function load() { try { return JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { return null; } }
   function creds() { return { kioskId: kiosk.kioskId, kioskToken: kiosk.kioskToken }; }
@@ -68,7 +70,8 @@
       lastError = e.message;
     }
     apply();
-    statusTimer = setTimeout(loadStatus, 60000);
+    // 체크 시간에는 1분, 그 밖에는 5분마다(체크 시작은 tick이 시계로 알아채 바로 불러옴)
+    statusTimer = setTimeout(loadStatus, localState() === 'open' ? 60000 : 300000);
   }
 
   function localState() {
@@ -89,7 +92,7 @@
 
   function renderBoard() {
     const el = $('k-board');
-    if (day && day.scanDay) { el.hidden = false; el.innerHTML = boardHtml(day); }
+    if (day && day.scanDay && localState() === 'open') { el.hidden = false; el.innerHTML = boardHtml(day); } // 체크 시간 밖에는 시계만(잔상 방지)
     else el.hidden = true;
   }
 
@@ -112,6 +115,11 @@
     const p = Clock.seoulParts();
     if (p.ss === 0) { // 화면 잔상 방지: 대기 화면 시계를 조금씩 이동
       $('sb-clock').style.transform = 'translate(' + (Math.random() * 40 - 20) + 'px,' + (Math.random() * 30 - 15) + 'px)';
+      $('k-dimmsg').style.transform = 'translate(' + (Math.random() * 200 - 100) + 'px,' + (Math.random() * 300 - 150) + 'px)';
+    }
+    if (!document.body.classList.contains('k-dim') && Date.now() - lastActive > IDLE_MS && $('k-result').hidden) {
+      $('k-dimmsg').textContent = active ? '출근 QR을 비추면 화면이 밝아집니다' : '화면을 누르면 밝아집니다';
+      document.body.classList.add('k-dim');
     }
     // 날짜가 바뀌면 전날 현황을 지우고 다시 불러옴(시험 모드는 TEST_DATE라 오늘과 다른 게 정상)
     if (day && !day.test && day.date !== p.y + '-' + pad(p.m) + '-' + pad(p.d)) { day = null; apply(); loadStatus(); }
@@ -202,7 +210,10 @@
     $('k-guide').textContent = p ? '좋아요, 그대로 들고 계세요' : '출근 QR을 네모 칸에 비춰 주세요';
   }
 
+  function wake() { lastActive = Date.now(); document.body.classList.remove('k-dim'); }
+
   async function handle(text, at) {
+    wake();
     const now = Date.now();
     if (text.indexOf('PT2.') !== 0) {
       if (text === last.text && now - last.at < 6000) return;
@@ -250,6 +261,7 @@
 
   let resultTimer = null;
   function showResult(type, html, ms) {
+    wake();
     const el = $('k-result');
     clearTimeout(resultTimer);
     el.className = 'k-result ' + type;
@@ -284,6 +296,7 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden && kiosk) { requestWakeLock(); loadStatus(); } });
 
   document.addEventListener('click', () => {
+    wake();
     try { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
     try { if (!document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen(); } catch (e) {}
     $('k-hint').hidden = true;

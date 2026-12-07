@@ -2,6 +2,7 @@
 (function () {
   const { api, Clock, esc, boardHtml, qrSvg, toast, toMin, pad } = window.Poten;
   const LS = 'potenCheckinDevice.v1';
+  const LAST = 'potenCheckinLast.v1'; // 마지막 서버 응답(앱을 열자마자 보여 주려고)
   const STEP_MS = 2000; // 서버 Code.gs의 QR_STEP_MS와 같아야 함
   const $ = id => document.getElementById(id);
 
@@ -74,6 +75,13 @@
     $('v-main').hidden = false;
     $('whoami').textContent = cred.name + '님';
     $('devinfo').textContent = '등록 기기 ' + cred.deviceId;
+    // 서버 응답(2~5초)을 기다리지 않고 바로 그림: 오늘 받은 응답이 있으면 그것으로, 없으면 체크 시간 안에는 QR부터
+    // (QR은 휴대폰에 저장된 키로 만들고, 출근 여부는 공기계가 서버에서 확인)
+    try {
+      const c = JSON.parse(localStorage.getItem(LAST) || 'null'), p = Clock.seoulParts();
+      if (c && c.deviceId === cred.deviceId && c.info && c.info.day && (c.info.day.test || c.info.day.date === p.y + '-' + pad(p.m) + '-' + pad(p.d))) info = c.info;
+    } catch (e) { /* 무시 */ }
+    render();
     refresh();
   }
 
@@ -83,6 +91,7 @@
       const r = await api('me', { deviceId: cred.deviceId });
       if (!r.registered) {
         localStorage.removeItem(LS);
+        localStorage.removeItem(LAST);
         cred = null;
         toast('등록이 해제된 휴대폰입니다. 관리자에게 새 코드를 받아 다시 등록해 주세요.', 'err');
         showRegister();
@@ -90,6 +99,7 @@
       }
       info = r;
       offlineMsg = '';
+      try { localStorage.setItem(LAST, JSON.stringify({ deviceId: cred.deviceId, info: r })); } catch (e) { /* 저장 불가 */ }
     } catch (e) {
       offlineMsg = e.message;
     }
@@ -108,7 +118,7 @@
   }
 
   function mode() {
-    if (!info) return offlineMsg && windowState() === 'open' ? 'qr' : 'offline';
+    if (!info) return windowState() === 'open' ? 'qr' : 'offline'; // 응답 전·연결 안 될 때도 체크 시간이면 QR
     const me = info.me;
     if (!me || me.status === 'leave') return 'none';
     if (me.status === 'done') return 'done';
@@ -147,7 +157,7 @@
     }
     renderedMode = m;
     if (m === 'qr') tickQR();
-    $('board').innerHTML = day ? boardHtml(day) + '<div class="updated">' + Clock.hm() + ' 기준</div>' : '<div class="empty">현황을 불러오지 못했습니다.</div>';
+    $('board').innerHTML = day ? boardHtml(day) + '<div class="updated">' + Clock.hm() + ' 기준</div>' : '<div class="empty">' + (offlineMsg ? '현황을 불러오지 못했습니다.' : '불러오는 중…') + '</div>';
   }
 
   async function drawQR() {
