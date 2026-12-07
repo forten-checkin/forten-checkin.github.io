@@ -64,7 +64,7 @@
     leave: { text: '휴가', cls: 'leave' },
   };
 
-  /** 현황판 HTML. opts.admin=true면 스캔 시각과 버튼 표시 */
+  /** 현황판 HTML. opts.admin=true면 스캔 시각과 버튼 표시, opts.me=직원ID면 그 줄을 강조 */
   function boardHtml(day, opts) {
     opts = opts || {};
     if (!day) return '';
@@ -82,8 +82,9 @@
       let st = p.status;
       if (st === 'pending' && day.windowState === 'after') st = 'missing';
       const s = STATUS[st];
-      h += '<li class="row ' + s.cls + '">';
-      h += '<div class="who"><span class="name">' + esc(p.name) + '</span>';
+      const mine = opts.me && p.empId === opts.me;
+      h += '<li class="row ' + s.cls + (mine ? ' me' : '') + '">';
+      h += '<div class="who"><span class="name">' + esc(p.name) + '</span>' + (mine ? '<span class="tag me">나</span>' : '');
       if (p.leave) h += '<span class="note">' + esc(p.leave) + '</span>';
       if (p.leavePending) h += '<span class="note pend">' + esc(p.leavePending) + '</span>';
       if (p.kind === '수동') h += '<span class="tag">수동</span>';
@@ -97,7 +98,7 @@
         h += '<div class="row-actions">';
         if (p.recordId) {
           h += '<button class="btn sm" data-act="adjust" data-rec="' + esc(p.recordId) + '" data-emp="' + esc(p.empId) + '" data-name="' + esc(p.name) + '" data-slot="' + esc(p.slot) + '" data-off="' + esc(p.off) + '">시간 조정</button>';
-          h += '<button class="btn sm ghost" data-act="delete" data-rec="' + esc(p.recordId) + '" data-name="' + esc(p.name) + '">기록 삭제</button>';
+          h += '<button class="btn sm del" data-act="delete" data-rec="' + esc(p.recordId) + '" data-name="' + esc(p.name) + '">기록 삭제</button>';
         } else {
           h += '<button class="btn sm" data-act="manual" data-emp="' + esc(p.empId) + '" data-name="' + esc(p.name) + '">수동 입력</button>';
         }

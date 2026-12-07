@@ -96,6 +96,7 @@
     if (s.sent) { state = '발송 완료 ' + esc(String(s.sent.at).slice(11, 16)); cls = 'sent'; }
     else if (s.ready && s.presence.present) { state = '관리자 확인 대기'; cls = 'wait'; }
     else if (s.ready) { state = '자동 발송 대상'; cls = 'ready'; }
+    else if (!s.presence.present) { state = '자동 발송되는 날'; cls = 'ready'; }
     else { state = '집계 중'; cls = 'idle'; }
     let h = '<div class="send-head"><h2>네이트온 팀룸 발송</h2><span class="send-state ' + cls + '">' + state + '</span></div>';
     if (!s.webhookSet) h += '<div class="notice warn">팀룸 웹훅 주소가 아직 없습니다. 발송 설정 탭에서 저장해 주세요.</div>';
@@ -108,7 +109,8 @@
         + (s.deadline ? ' <b>' + esc(s.deadline) + '</b>까지 확정하지 않으면 자동 발송됩니다.' : '') + '</p>';
       if (!s.ready) h += '<p class="muted">대상자 전원이 체크하거나 체크 마감 이후에 확정할 수 있습니다.</p>';
     } else {
-      h += '<p class="muted">' + who + esc(s.presence.reason) + ' → 전원 체크 순간 또는 체크 마감 후 5분 이내에 자동 발송됩니다.</p>';
+      h += '<div class="notice ok">이 날은 관리자 확인 없이 자동 발송되는 날입니다 · ' + esc(s.presence.reason) + '</div>'
+        + '<p class="muted">' + who + '전원 체크 순간 또는 체크 마감 후 5분 이내에 팀룸으로 발송되며, 텔레그램 확인 요청은 보내지 않습니다.</p>';
     }
     h += '<pre class="send-preview">' + esc(s.sent ? s.sent.text : s.preview) + '</pre>';
     h += '<div class="send-actions">';

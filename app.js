@@ -97,7 +97,13 @@
         showRegister();
         return;
       }
+      // '출근이 기록되었습니다'는 서버가 '대기'라고 했던 사람이 '출근'으로 바뀔 때만(앱을 막 열었거나 방금 등록한 경우는 제외)
+      const before = info && info.me ? info.me.status : '';
       info = r;
+      if (before === 'pending' && r.me && r.me.status === 'done') {
+        try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) {}
+        toast('출근이 기록되었습니다.', 'ok');
+      }
       offlineMsg = '';
       try { localStorage.setItem(LAST, JSON.stringify({ deviceId: cred.deviceId, info: r })); } catch (e) { /* 저장 불가 */ }
     } catch (e) {
@@ -134,7 +140,8 @@
     if (m === 'qr') {
       h += big('체크기에 비춰 주세요', '지문을 찍은 뒤, 2~3초 그대로 들고 계세요')
         + '<div class="qr-box" id="qr"></div><div class="live" id="live"></div>'
-        + '<p class="state-msg">' + esc(day ? day.scanEnd : '10:05') + '까지 · 캡처 화면은 인정되지 않습니다</p>';
+        + '<p class="state-msg">' + esc(day ? day.scanEnd : '10:05') + '까지 · 캡처 화면은 인정되지 않습니다</p>'
+        + '<p class="state-tip">잘 안 읽히면 휴대폰 화면 밝기를 올려 주세요</p>';
     } else if (m === 'done') {
       const me = info.me;
       h += big('출근 완료')
@@ -151,13 +158,9 @@
     }
     st.className = 'hero ' + m;
     if (h !== renderedHtml) { st.innerHTML = renderedHtml = h; qrStep = -1; } // 같은 내용이면 QR이 깜빡이지 않도록 그대로 둠
-    if (m === 'done' && renderedMode === 'qr') {
-      try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) {}
-      toast('출근이 기록되었습니다.', 'ok');
-    }
     renderedMode = m;
     if (m === 'qr') tickQR();
-    $('board').innerHTML = day ? boardHtml(day) + '<div class="updated">' + Clock.hm() + ' 기준</div>' : '<div class="empty">' + (offlineMsg ? '현황을 불러오지 못했습니다.' : '불러오는 중…') + '</div>';
+    $('board').innerHTML = day ? boardHtml(day, { me: cred.empId || (info.me && info.me.empId) }) +'<div class="updated">' + Clock.hm() + ' 기준</div>' : '<div class="empty">' + (offlineMsg ? '현황을 불러오지 못했습니다.' : '불러오는 중…') + '</div>';
   }
 
   async function drawQR() {
