@@ -317,29 +317,51 @@
     el.innerHTML = '<div class="empty">불러오는 중…</div>';
     try {
       const r = await call('admin.month', { ym: $('m-ym').value });
-      // 출근 기록 + 기록이 없는 휴가자·미체크자를 날짜·직원 순으로
-      monthRows = r.records.concat(r.absences).sort((a, b) => (a.date + a.empId).localeCompare(b.date + b.empId));
-      if (!monthRows.length) { el.innerHTML = '<div class="empty">기록이 없습니다.</div>'; return; }
-      el.innerHTML = '<table class="grid"><thead><tr><th>날짜</th><th>이름</th><th>인정 출근</th><th>퇴근 예정</th><th>스캔 시각</th><th>구분</th><th>메모</th></tr></thead><tbody>'
-        + monthRows.map(x => '<tr><td>' + esc(x.date) + '</td><td>' + esc(x.name) + '</td><td><b>' + esc(x.slot) + '</b></td><td>' + esc(x.off) + '</td><td>' + esc(String(x.scanAt).slice(11, 16)) + '</td><td>' + esc(x.kind) + '</td><td>' + esc(x.memo) + '</td></tr>').join('')
-        + '</tbody></table>';
+      // 출근 기록 + 기록이 없는 휴가자·미체크자를 날짜 → 직원정보 '번호' 순으로
+      const idx = {}; (r.order || []).forEach((id, i) => { idx[id] = i; });
+      const rank = id => (id in idx ? idx[id] : 999);
+      monthRows = r.records.concat(r.absences).sort((a, b) => a.date.localeCompare(b.date) || rank(a.empId) - rank(b.empId) || a.empId.localeCompare(b.empId));
+      // 직원 선택: 이번 달 기록에 나온 사람(번호 순)
+      const sel = $('m-emp'), keep = sel.value, seen = {};
+      const people = monthRows.slice().sort((a, b) => rank(a.empId) - rank(b.empId)).filter(x => !seen[x.empId] && (seen[x.empId] = true));
+      sel.innerHTML = '<option value="">전체 직원</option>' + people.map(x => '<option value="' + esc(x.empId) + '">' + esc(x.name) + '</option>').join('');
+      sel.value = people.some(x => x.empId === keep) ? keep : '';
+      renderMonth();
     } catch (e) {
+      $('m-sum').hidden = true;
       el.innerHTML = '<div class="notice err">' + esc(e.message) + '</div>';
     }
   }
+
+  // 구분별 색: QR(시험 포함) 초록, 수동 파랑, 휴가 주황, 미체크 빨강
+  const KIND_CLS = { QR: 'done', '테스트': 'done', '수동': 'manual', '휴가': 'leave', '미체크': 'missing' };
+  function shownMonthRows() { const emp = $('m-emp').value; return emp ? monthRows.filter(x => x.empId === emp) : monthRows; }
+  function renderMonth() {
+    const el = $('m-table'), rows = shownMonthRows();
+    const n = k => rows.filter(x => KIND_CLS[x.kind] === k).length;
+    $('m-sum').hidden = !monthRows.length;
+    $('m-sum').innerHTML = '<span class="c-done">출근(QR) <b>' + n('done') + '</b></span><span class="c-manual">수동 <b>' + n('manual') + '</b></span>'
+      + '<span class="c-leave">휴가 <b>' + n('leave') + '</b></span><span class="c-missing">미체크 <b>' + n('missing') + '</b></span>';
+    if (!rows.length) { el.innerHTML = '<div class="empty">기록이 없습니다.</div>'; return; }
+    el.innerHTML = '<table class="grid"><thead><tr><th>날짜</th><th>이름</th><th>인정 출근</th><th>퇴근 예정</th><th>스캔 시각</th><th>구분</th><th>메모</th></tr></thead><tbody>'
+      + rows.map(x => '<tr><td>' + esc(x.date) + '</td><td>' + esc(x.name) + '</td><td><b>' + esc(x.slot) + '</b></td><td>' + esc(x.off) + '</td><td>' + esc(String(x.scanAt).slice(11, 16)) + '</td><td><span class="badge ' + (KIND_CLS[x.kind] || 'pending') + '">' + esc(x.kind) + '</span></td><td>' + esc(x.memo) + '</td></tr>').join('')
+      + '</tbody></table>';
+  }
   $('m-load').onclick = loadMonth;
   $('m-ym').onchange = loadMonth;
+  $('m-emp').onchange = renderMonth;
 
   $('m-csv').onclick = () => {
     if (!monthRows.length) return toast('먼저 조회해 주세요.', 'err');
+    const rows = shownMonthRows(), who = $('m-emp').value ? '_' + rows[0].name : '';
     // 엑셀에서 =,+,-,@ 로 시작하는 값이 수식으로 실행되지 않도록 앞에 ' 를 붙임
     const q = v => { let t = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
     const lines = [['날짜', '이름', '직원ID', '인정출근', '퇴근예정', '스캔시각', '구분', '메모'].map(q).join(',')]
-      .concat(monthRows.map(x => [x.date, x.name, x.empId, x.slot, x.off, x.scanAt, x.kind, x.memo].map(q).join(',')));
+      .concat(rows.map(x => [x.date, x.name, x.empId, x.slot, x.off, x.scanAt, x.kind, x.memo].map(q).join(',')));
     const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = '출근기록_' + $('m-ym').value + '.csv';
+    a.download = '출근기록_' + $('m-ym').value + who + '.csv';
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };

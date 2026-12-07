@@ -137,6 +137,8 @@
   async function setActive(on) {
     $('k-active').hidden = !on;
     $('k-standby').hidden = on;
+    // 어두운 화면 중에 카메라가 켜지거나 꺼지면(마감·전원 체크) 안내 문구도 맞게 바꿈
+    $('k-dimmsg').textContent = on ? '출근 QR을 비추면 화면이 밝아집니다' : '화면을 누르면 밝아집니다';
     if (on && !active) await startCamera();
     else if (!on && active) stopCamera();
   }

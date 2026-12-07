@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="style.css?v=2612080841">
+<link rel="stylesheet" href="style.css?v=2612080854">
 <title>출근체크 관리자</title>
 </head>
 <body>
@@ -58,8 +58,10 @@
       <div class="toolbar">
         <input type="month" id="m-ym">
         <button class="btn sm ghost" id="m-load">조회</button>
+        <select id="m-emp" aria-label="직원 선택"><option value="">전체 직원</option></select>
         <button class="btn sm" id="m-csv">엑셀(CSV) 내려받기</button>
       </div>
+      <div class="board-sum month-sum" id="m-sum" hidden></div>
       <div class="card table-scroll" id="m-table"></div>
     </div>
 
@@ -67,7 +69,7 @@
       <div class="card">
         <h2>관리자 부재 일정</h2>
         <p class="muted">등록한 날짜에는 관리자 확인 없이 <b>전원 체크 순간</b> 또는 <b>체크 마감 직후(5분 이내)</b> 팀룸으로 자동 발송됩니다.
-          휴가시스템에 관리자 휴가(연차·오전 반차 등)가 승인돼 있거나, 관리자가 그날 주간근무가 아니거나(근무일정 '전체'인 목요일 등),마감까지 출근 체크를 하지 않은 날도 자동 발송됩니다. 이런 날에는 텔레그램 확인 요청·공기계 알림을 보내지 않습니다(발송 실패 알림만 보냄).</p>
+          휴가시스템에 관리자 휴가(연차·오전 반차 등)가 승인돼 있거나, 관리자가 그날 주간근무가 아니거나(근무일정 '전체'인 목요일 등), 마감까지 출근 체크를 하지 않은 날도 자동 발송됩니다. 이런 날에는 텔레그램 확인 요청·공기계 알림을 보내지 않습니다(발송 실패 알림만 보냄).</p>
         <div class="toolbar">
           <input type="date" id="aw-from"> ~ <input type="date" id="aw-to">
           <button class="btn sm" id="aw-add">부재 등록</button>
@@ -132,9 +134,9 @@
   </div>
 </div>
 
-<script src="config.js?v=2612080841"></script>
-<script src="vendor/qrcode.js?v=2612080841"></script>
-<script src="common.js?v=2612080841"></script>
-<script src="admin.js?v=2612080841"></script>
+<script src="config.js?v=2612080854"></script>
+<script src="vendor/qrcode.js?v=2612080854"></script>
+<script src="common.js?v=2612080854"></script>
+<script src="admin.js?v=2612080854"></script>
 </body>
 </html>

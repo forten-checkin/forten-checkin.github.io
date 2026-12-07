@@ -180,6 +180,9 @@
 
   function tick() {
     if (!cred) return;
+    // 앱을 켜 둔 채 날이 바뀌면 전날 응답을 버리고 바로 오늘 화면으로(시험 모드는 TEST_DATE라 오늘과 다른 게 정상)
+    const p = Clock.seoulParts();
+    if (info && info.day && !info.day.test && info.day.date !== p.y + '-' + pad(p.m) + '-' + pad(p.d)) { info = null; render(); refresh(); return; }
     const m = mode();
     if (m !== renderedMode) { render(); if (m === 'qr') refresh(); return; }
     if (m === 'qr') {

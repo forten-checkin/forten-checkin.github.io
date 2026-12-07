@@ -142,6 +142,10 @@ table.grid { width: 100%; border-collapse: collapse; font-size: 15px; font-varia
 table.grid th, table.grid td { padding: 11px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
 table.grid th { color: var(--sub); font-weight: 700; font-size: 13px; }
 table.grid tbody tr:last-child td { border-bottom: 0; }
+table.grid .badge { display: inline-block; padding: 3px 10px; }
+.badge.manual, .c-manual { background: var(--primary-soft); color: var(--primary-dark); }
+.month-sum { grid-template-columns: repeat(4, 1fr); margin-bottom: 12px; }
+@media (max-width: 520px) { .month-sum { grid-template-columns: repeat(2, 1fr); } }
 .table-scroll { overflow-x: auto; }
 .dev-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 0; border-top: 1px solid var(--line); }
 .dev-row:first-child { border-top: 0; }
