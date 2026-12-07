@@ -49,7 +49,6 @@
     $('v-setup').hidden = true;
     $('v-run').hidden = false;
     $('k-title').textContent = kiosk.label || '출근 체크기';
-    requestWakeLock();
     tick();
     loadStatus();
     setInterval(tick, 1000);
@@ -128,7 +127,10 @@
       const left = toMin(day.scanEnd) - Clock.minutes();
       $('k-left').textContent = day.scanEnd + '까지' + (left >= 0 && left <= 30 ? ' (' + left + '분 남음)' : '') + ' · 아직 ' + day.remaining + '명';
     }
-    if (!wakeLock && !document.hidden) requestWakeLock();
+    // 화면 켜 둠은 체크 시간에만. 그 밖에는 기기 화면 꺼짐 시간대로 꺼짐(누가 오후에 화면을 건드려도 밤새 켜져 있지 않게)
+    const keepOn = localState() === 'open';
+    if (keepOn && !wakeLock && !document.hidden) requestWakeLock();
+    else if (!keepOn && wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
   }
 
   /* ───── 카메라 ───── */
@@ -284,16 +286,19 @@
     } catch (e) {}
   }
 
+  let wakeLockAsking = false;
   async function requestWakeLock() {
+    if (wakeLockAsking || wakeLock || !('wakeLock' in navigator)) return;
+    wakeLockAsking = true;
     try {
-      if ('wakeLock' in navigator && !wakeLock) {
-        wakeLock = await navigator.wakeLock.request('screen');
-        wakeLock.addEventListener('release', () => { wakeLock = null; });
-      }
+      const lock = await navigator.wakeLock.request('screen');
+      lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
+      wakeLock = lock;
     } catch (e) { wakeLock = null; }
+    wakeLockAsking = false;
   }
 
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && kiosk) { requestWakeLock(); loadStatus(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && kiosk) loadStatus(); }); // 화면 켜 둠은 tick이 체크 시간에 맞춰 다시 요청
 
   // 설치한 앱(홈 화면 아이콘)에서는 누르지 않아도 소리가 켜짐 → 아침에 자동으로 다시 열려도 삑 소리가 남
   function prepareSound() {
