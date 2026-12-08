@@ -8,11 +8,12 @@
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="style.css?v=2612081349">
+<link rel="stylesheet" href="style.css?v=2612081420">
 <title>출퇴근 체크기</title>
 <style>
   html, body.kiosk { background: #0b1120; color: #fff; overflow: hidden; }
   .k-wrap { height: 100vh; height: 100dvh; display: flex; flex-direction: column; padding: 16px; gap: 14px; }
+  .k-queue { margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: #5a3b00; color: #ffd98a; font-size: 15px; font-weight: 600; text-align: center; }
   .k-top { display: flex; justify-content: space-between; align-items: center; font-size: 17px; font-weight: 600; color: #aab6c9; }
   .k-clock { font-size: 34px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; line-height: 1; }
   #k-active { flex: none; }
@@ -93,6 +94,7 @@
   <div id="k-active" hidden>
     <div class="k-cam"><video id="video" playsinline muted autoplay disablepictureinpicture></video><div class="frame"></div></div>
     <div class="k-guide"><span id="k-guide">출근·퇴근 QR을 네모 칸에 비춰 주세요</span><small id="k-left"></small></div>
+    <div class="k-queue" id="k-queue" hidden></div>
   </div>
 
   <div class="k-standby" id="k-standby" hidden>
@@ -108,9 +110,9 @@
 <div class="k-hint" id="k-hint">화면을 한 번 누르면 전체화면과 소리가 켜집니다</div>
 <canvas id="canvas" hidden></canvas>
 
-<script src="config.js?v=2612081349"></script>
-<script src="vendor/jsQR.js?v=2612081349"></script>
-<script src="common.js?v=2612081349"></script>
-<script src="kiosk.js?v=2612081349"></script>
+<script src="config.js?v=2612081420"></script>
+<script src="vendor/jsQR.js?v=2612081420"></script>
+<script src="common.js?v=2612081420"></script>
+<script src="kiosk.js?v=2612081420"></script>
 </body>
 </html>

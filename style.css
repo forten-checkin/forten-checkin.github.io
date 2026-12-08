@@ -115,6 +115,23 @@ body > .notice { margin: 0; border-radius: 0; text-align: center; }
 .who .tag.out { background: var(--soft); color: var(--sub); border: 1px solid var(--line); }
 .who .flag { font-size: 12px; font-weight: 700; background: var(--soft); color: var(--sub); padding: 1px 7px; border-radius: 6px; }
 .who .flag.bad { background: var(--missing-bg); color: var(--missing); }
+/* 개인 앱: 내 출퇴근 기록 */
+.my-month .mm-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.my-month .mm-head h2 { margin: 0; }
+.my-month .mm-nav { display: flex; gap: 6px; }
+.mm-sum { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; color: var(--sub); margin-bottom: 8px; }
+.mm-sum b { color: var(--ink); font-size: 16px; }
+.mm-list { list-style: none; margin: 0; padding: 0; }
+.mm-list li { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 2px 10px; padding: 9px 2px; border-top: 1px solid var(--line); font-size: 15px; }
+.mm-list li:first-child { border-top: 0; }
+.mm-list .mm-d { font-weight: 700; color: var(--ink); }
+.mm-list .mm-t { font-variant-numeric: tabular-nums; font-weight: 600; }
+.mm-list .mm-f { grid-column: 2; display: flex; flex-wrap: wrap; gap: 4px; }
+.mm-list .mm-f:empty { display: none; }
+.mm-list .flag, .mm-list .flag { font-size: 12px; font-weight: 700; background: var(--soft); color: var(--sub); padding: 1px 7px; border-radius: 6px; }
+.mm-list .flag.bad { background: var(--missing-bg); color: var(--missing); }
+.mm-list .flag.leave { background: var(--leave-bg); color: var(--leave); }
+.mm-note { margin: 8px 0 0; font-size: 13px; }
 .times { font-variant-numeric: tabular-nums; font-size: 18px; white-space: nowrap; letter-spacing: -.01em; }
 .times b { font-weight: 800; }
 .times .arrow { color: #94a0b2; margin: 0 6px; font-weight: 400; }
@@ -153,6 +170,9 @@ table.grid .badge { display: inline-block; padding: 3px 10px; }
 .month-sum { grid-template-columns: repeat(4, 1fr); margin-bottom: 12px; }
 @media (max-width: 520px) { .month-sum { grid-template-columns: repeat(2, 1fr); } }
 .table-scroll { overflow-x: auto; }
+.issue-sum { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 4px 4px 12px; font-size: 14px; color: var(--sub); }
+.issue-sum b { color: var(--ink); font-size: 16px; }
+.issue-sum .bad b { color: var(--missing); }
 .dev-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 0; border-top: 1px solid var(--line); }
 .dev-row:first-child { border-top: 0; }
 .dev-row b { font-size: 16px; }

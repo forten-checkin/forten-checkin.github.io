@@ -23,9 +23,78 @@
   let lastError = '';
   let lastActive = Date.now(); // 마지막으로 QR을 읽거나 화면을 누른 때
   const IDLE_MS = 3 * 60000;   // 이만큼 아무 일이 없으면 화면을 어둡게(잔상 방지). 카메라는 계속 QR을 찾음
+  /* 통신 끊김 대비: 보내지 못한 스캔을 저장해 두었다가 10초마다 다시 보냄.
+   * 서버는 QR을 읽은 시각으로 기록하고, 읽은 뒤 10분(QR_SEND_MS)까지 받아 줌 → 여유를 두고 9분 지나면 버림 */
+  const QK = 'potenKioskQueue.v1';
+  const SCAN_KEEP_MS = 9 * 60000;
+  const CONFIRM_KEEP_MS = 110000; // 출근/퇴근 선택 확인 토큰은 서버에서 120초
+  let queue = loadQueue();
+  let flushing = false;
 
   function load() { try { return JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { return null; } }
   function creds() { return { kioskId: kiosk.kioskId, kioskToken: kiosk.kioskToken }; }
+  function loadQueue() { try { const q = JSON.parse(localStorage.getItem(QK) || '[]'); return Array.isArray(q) ? q : []; } catch (e) { return []; } }
+  function saveQueue() {
+    try { localStorage.setItem(QK, JSON.stringify(queue)); } catch (e) {}
+    const el = $('k-queue');
+    if (!el) return;
+    el.hidden = !queue.length;
+    el.textContent = '보내지 못한 기록 ' + queue.length + '건 · 연결되면 자동으로 보냅니다';
+  }
+  function enqueue(item) { queue.push(item); saveQueue(); flushSoon(); }
+  let flushTimer = null;
+  function flushSoon() { clearTimeout(flushTimer); flushTimer = setTimeout(flushQueue, 10000); }
+  /** 저장해 둔 스캔·확인을 차례로 다시 보냄. 아직 통신이 안 되면 그대로 두고 10초 뒤 다시 */
+  async function flushQueue() {
+    clearTimeout(flushTimer);
+    if (flushing || !kiosk) return;
+    flushing = true;
+    try {
+      while (queue.length) {
+        const it = queue[0];
+        const keep = it.type === 'confirm' ? CONFIRM_KEEP_MS : SCAN_KEEP_MS;
+        if (Clock.now() - it.at > keep) {
+          queue.shift(); saveQueue();
+          toast(it.type === 'confirm' ? '통신이 끊겨 출근/퇴근 선택을 보내지 못했습니다. 관리자에게 알려 주세요.' : '통신이 오래 끊겨 기록 1건을 보내지 못했습니다. 다시 찍어 주세요.', 'err');
+          continue;
+        }
+        let r;
+        try {
+          r = it.type === 'confirm'
+            ? await api('scan.confirm', Object.assign({ token: it.token, choice: it.choice }, creds()), 30000)
+            : await api('scan', Object.assign({ frames: it.frames }, creds()), 30000);
+        } catch (e) {
+          if (e.network) break; // 아직 끊김 → 나중에
+          queue.shift(); saveQueue();
+          // 앞서 보낸 요청이 실제로는 서버에 도착했던 경우: 이미 기록됨
+          if (/이미 사용한 QR|이미 처리했습니다/.test(e.message)) continue;
+          toast('늦게 보낸 기록이 처리되지 않았습니다: ' + e.message, 'err');
+          continue;
+        }
+        queue.shift(); saveQueue();
+        delayedResult(r);
+      }
+    } finally {
+      flushing = false;
+      if (queue.length) flushSoon();
+    }
+  }
+  /** 늦게 보낸 결과: 본인은 이미 떠났을 수 있으므로 큰 화면 대신 알림으로 */
+  function delayedResult(r) {
+    if (r.day) { day = r.day; renderBoard(); }
+    if (r.action === 'choose') {
+      // 고를 사람이 없으므로 서버 기본값(휴가 없는 날 17시 전 출근, 아니면 퇴근)으로
+      enqueue({ type: 'confirm', token: r.token, choice: '', at: Clock.now() });
+      return;
+    }
+    if (r.action === 'confirmEarly') { toast(r.name + ' 님의 이른 퇴근(' + r.earlyMin + '분)은 확인을 받지 못해 기록하지 않았습니다.', 'err'); return; }
+    const what = r.action === 'in' || r.action === 'late' ? '출근 ' + r.inAt + (r.action === 'late' || r.lateMin > 0 ? '(지각)' : '')
+      : r.action === 'out' || r.action === 'outChange' ? '퇴근 ' + r.outAt
+      : r.action === 'ignoreIn' ? '이미 출근(' + r.inAt + ')' : r.action === 'ignoreOut' ? '이미 퇴근(' + r.outAt + ')' : '처리됨';
+    toast('늦게 보낸 기록: ' + r.name + ' ' + what);
+    if (day && day.allDone && (r.action === 'in' || r.action === 'late')) api('kiosk.dispatch', creds(), 60000).catch(() => {});
+  }
+  window.addEventListener('online', () => { if (queue.length) flushQueue(); });
 
   /* ───── 등록 ───── */
   $('s-btn').onclick = async () => {
@@ -54,6 +123,8 @@
     tick();
     loadStatus();
     setInterval(tick, 1000);
+    saveQueue();
+    if (queue.length) flushQueue();
   }
 
   async function loadStatus() {
@@ -258,6 +329,14 @@
       cool[dev] = Date.now() + 15000;
       handleScanResult(r, dev);
     } catch (e) {
+      if (e.network) {
+        // 통신 끊김: 읽은 QR을 저장해 두었다가 자동으로 다시 보냄(서버는 읽은 시각으로 기록)
+        cool[dev] = Date.now() + 15000;
+        enqueue({ type: 'scan', frames: frames, at: at });
+        showResult('info', '<div class="big">저장했습니다</div><div class="msg">통신이 잠시 끊겨 바로 확인하지 못했습니다.<br>찍은 시각으로 저장해 두었다가 연결되면 자동으로 보냅니다.<br>그대로 가셔도 됩니다.</div>', 4500);
+        beep(true);
+        return;
+      }
       cool[dev] = Date.now() + 5000;
       showResult('err', '<div class="big">체크되지 않았습니다</div><div class="msg">' + esc(e.message) + '</div>', 4000);
       beep(false);
@@ -305,7 +384,15 @@
       done = true; clearInterval(timer);
       showResult('wait', '<div class="big">기록 중…</div>', 0);
       try { handleScanResult(await api('scan.confirm', Object.assign({ token: r.token, choice: choice }, creds()), 30000), dev); }
-      catch (e) { showResult('err', '<div class="big">기록하지 못했습니다</div><div class="msg">' + esc(e.message) + '</div>', 4000); beep(false); }
+      catch (e) {
+        if (e.network) {
+          enqueue({ type: 'confirm', token: r.token, choice: choice, at: Clock.now() });
+          showResult('info', '<div class="big">저장했습니다</div><div class="msg">통신이 잠시 끊겼습니다. 연결되면 자동으로 보냅니다.</div>', 4000);
+          beep(true);
+          return;
+        }
+        showResult('err', '<div class="big">기록하지 못했습니다</div><div class="msg">' + esc(e.message) + '</div>', 4000); beep(false);
+      }
     };
     showResult('ask', '<div class="big">' + esc(r.name) + '</div><div class="msg">오늘 출근 기록이 없습니다.<br>지금 출근인가요, 퇴근인가요?</div>'
       + '<div class="k-choices"><button class="c-in" data-ch="in">출근</button><button class="c-out" data-ch="out">퇴근</button></div>'
@@ -338,7 +425,15 @@
         if (b.dataset.ch !== 'out') { showResult('info', '<div class="big">취소했습니다</div>', 2000); return; }
         showResult('wait', '<div class="big">기록 중…</div>', 0);
         try { handleScanResult(await api('scan.confirm', Object.assign({ token: r.token, choice: 'out' }, creds()), 30000), dev); }
-        catch (e) { showResult('err', '<div class="big">기록하지 못했습니다</div><div class="msg">' + esc(e.message) + '</div>', 4000); beep(false); }
+        catch (e) {
+          if (e.network) {
+            enqueue({ type: 'confirm', token: r.token, choice: 'out', at: Clock.now() });
+            showResult('info', '<div class="big">저장했습니다</div><div class="msg">통신이 잠시 끊겼습니다. 연결되면 자동으로 보냅니다.</div>', 4000);
+            beep(true);
+            return;
+          }
+          showResult('err', '<div class="big">기록하지 못했습니다</div><div class="msg">' + esc(e.message) + '</div>', 4000); beep(false);
+        }
       };
     });
     beep(true);

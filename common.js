@@ -16,13 +16,16 @@
         signal: ctrl.signal,
         redirect: 'follow',
       });
-      const j = await res.json();
+      let j;
+      try { j = await res.json(); } catch (e) { const n = new Error('서버 응답을 읽지 못했습니다. 잠시 후 다시 시도해 주세요.'); n.network = true; throw n; }
       if (!j.ok) throw new Error(j.error || '요청을 처리하지 못했습니다.');
       if (j.serverNow) Clock.sync(j.serverNow, sentAt);
       return j;
     } catch (e) {
-      if (e.name === 'AbortError') throw new Error('서버 응답이 늦습니다. 잠시 후 다시 시도해 주세요.');
-      if (e instanceof TypeError) throw new Error('서버에 연결할 수 없습니다. 인터넷 연결을 확인해 주세요.');
+      // network: 통신 문제(서버가 판정한 오류가 아님) → 공기계는 저장해 두었다가 다시 보냄
+      const net = m => { const n = new Error(m); n.network = true; return n; };
+      if (e.name === 'AbortError') throw net('서버 응답이 늦습니다. 잠시 후 다시 시도해 주세요.');
+      if (e instanceof TypeError) throw net('서버에 연결할 수 없습니다. 인터넷 연결을 확인해 주세요.');
       throw e;
     } finally {
       clearTimeout(timer);

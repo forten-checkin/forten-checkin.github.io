@@ -318,6 +318,57 @@
     }
   }
 
+  /* ───── 내 출퇴근 기록(월별) ─────
+   * 기기ID는 QR에 보이므로, 이 폰의 꺼낼 수 없는 기기 키로 서명해서 요청(서버가 5분 안 서명만 받음) */
+  let mmYm = '', mmBase = '';
+  const ymShift = (ym, n) => { const y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7)) - 1 + n; const d = new Date(Date.UTC(y, m, 1)); return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1); };
+  const mmBaseYm = () => { const d = info && info.day && info.day.date; if (d) return d.slice(0, 7); const p = Clock.seoulParts(); return p.y + '-' + pad(p.m); };
+  async function loadMyMonth(ym) {
+    const body = $('mm-body');
+    if (!hkey) { body.innerHTML = '<div class="notice err">출근 키를 불러오지 못했습니다. 앱을 다시 열어 주세요.</div>'; return; }
+    mmYm = ym; mmBase = mmBase || mmBaseYm();
+    $('mm-title').textContent = Number(ym.slice(5, 7)) + '월 내 출퇴근 기록';
+    $('mm-nav').hidden = false;
+    $('mm-next').disabled = ym >= mmBase;
+    body.innerHTML = '<div class="empty">불러오는 중…</div>';
+    try {
+      const ts = Clock.now();
+      const sig = (await sign('month.' + cred.deviceId + '.' + ym + '.' + ts)).slice(0, 32);
+      const r = await api('me.month', { deviceId: cred.deviceId, ym: ym, ts: ts, sig: sig });
+      if (ym !== mmYm) return;
+      body.innerHTML = myMonthHtml(r);
+    } catch (e) { body.innerHTML = '<div class="notice err">' + esc(e.message) + '</div>'; }
+  }
+  function myMonthHtml(r) {
+    const days = r.days || [];
+    if (!days.length) return '<div class="empty">이 달 기록이 없습니다.</div>';
+    const cnt = { work: 0, late: 0, early: 0, miss: 0, leave: 0 };
+    const rows = days.map(x => {
+      const tags = [];
+      let times = '';
+      if (x.holiday) { cnt.work++; tags.push('<span class="flag">휴일 근무</span>'); times = (x.inAt || '-') + ' → ' + (x.outAt || '-'); }
+      else if (x.fullDay) { cnt.leave++; tags.push('<span class="flag leave">' + esc(x.leave || '휴가') + '</span>'); }
+      else {
+        if (x.inAt) cnt.work++;
+        if (x.leave) { cnt.leave++; tags.push('<span class="flag leave">' + esc(x.leave) + '</span>'); }
+        if (x.lateMin > 0 || (x.inAt && !x.slot)) { cnt.late++; tags.push('<span class="flag bad">지각' + (x.lateMin > 0 ? ' ' + x.lateMin + '분' : '') + '</span>'); }
+        if (x.earlyMin > 0) { cnt.early++; tags.push('<span class="flag bad">조퇴 ' + x.earlyMin + '분</span>'); }
+        if (x.outMissing) { cnt.miss++; tags.push('<span class="flag bad">퇴근 미체크 → ' + esc(x.outPlan) + ' 자동</span>'); }
+        if (x.inMissing) { cnt.miss++; tags.push('<span class="flag bad">출근 미체크</span>'); }
+        if (!x.inAt && !x.outAt && x.status === 'pending' && x.date < r.today) { cnt.miss++; tags.push('<span class="flag bad">미체크</span>'); }
+        if (x.kind === '수동' || x.outKind === '수동') tags.push('<span class="flag">관리자 입력</span>');
+        if (x.inAt || x.outAt) times = (x.inAt || '-') + ' → ' + (x.outAt || (x.outMissing ? '(' + x.outPlan + ')' : '-'));
+      }
+      const d = Number(x.date.slice(5, 7)) + '/' + Number(x.date.slice(8, 10)) + '(' + esc(x.weekday) + ')';
+      return '<li><span class="mm-d">' + d + '</span><span class="mm-t">' + esc(times) + '</span><span class="mm-f">' + tags.join('') + '</span></li>';
+    }).join('');
+    return '<div class="mm-sum"><span>출근 <b>' + cnt.work + '</b>일</span><span>지각 <b>' + cnt.late + '</b></span><span>조퇴 <b>' + cnt.early + '</b></span><span>미체크 <b>' + cnt.miss + '</b></span><span>휴가 <b>' + cnt.leave + '</b></span></div>'
+      + '<ul class="mm-list">' + rows + '</ul><p class="muted mm-note">실제 찍은 시각입니다. 기록이 다르면 관리자에게 알려 주세요.</p>';
+  }
+  $('mm-open').onclick = () => loadMyMonth(mmBaseYm());
+  $('mm-prev').onclick = () => loadMyMonth(ymShift(mmYm, -1));
+  $('mm-next').onclick = () => loadMyMonth(ymShift(mmYm, 1));
+
   setInterval(tick, 250);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && cred) refresh(); });
 

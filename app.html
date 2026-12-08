@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="style.css?v=2612081349">
+<link rel="stylesheet" href="style.css?v=2612081420">
 <title>포텐 출근</title>
 </head>
 <body>
@@ -58,13 +58,21 @@
       <button class="linkbtn" id="install-done">이미 추가했어요 · 닫기</button>
     </div>
     <div class="card" id="board"></div>
+    <!-- 내 출퇴근 기록(이 폰의 기기 키로 서명해 본인만 볼 수 있음) -->
+    <div class="card my-month" id="my-month">
+      <div class="mm-head">
+        <h2 id="mm-title">내 출퇴근 기록</h2>
+        <div class="mm-nav" id="mm-nav" hidden><button class="btn sm ghost" id="mm-prev">◀ 지난달</button><button class="btn sm ghost" id="mm-next">다음 달 ▶</button></div>
+      </div>
+      <div id="mm-body"><button class="btn block ghost" id="mm-open">이번 달 기록 보기</button></div>
+    </div>
     <p class="foot" id="devinfo"></p>
   </section>
 </div>
 
-<script src="config.js?v=2612081349"></script>
-<script src="vendor/qrcode.js?v=2612081349"></script>
-<script src="common.js?v=2612081349"></script>
-<script src="app.js?v=2612081349"></script>
+<script src="config.js?v=2612081420"></script>
+<script src="vendor/qrcode.js?v=2612081420"></script>
+<script src="common.js?v=2612081420"></script>
+<script src="app.js?v=2612081420"></script>
 </body>
 </html>

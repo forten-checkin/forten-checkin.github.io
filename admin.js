@@ -15,7 +15,7 @@
   let remember = store.remembered();
   let overview = null;
   let dayEmployees = [];
-  let monthRows = [];
+  let monthRows = [], monthIssues = [];
   let regTimer = null;
   let curSend = null;     // 일별 현황의 팀룸 발송 상태
   let editing = null;     // 시간 조정 중인 기록
@@ -348,7 +348,9 @@
       // 출근 기록 + 기록이 없는 휴가자·미체크자를 날짜 → 직원정보 '번호' 순으로
       const idx = {}; (r.order || []).forEach((id, i) => { idx[id] = i; });
       const rank = id => (id in idx ? idx[id] : 999);
-      monthRows = r.records.concat(r.absences).sort((a, b) => a.date.localeCompare(b.date) || rank(a.empId) - rank(b.empId) || a.empId.localeCompare(b.empId));
+      const byDateEmp = (a, b) => a.date.localeCompare(b.date) || rank(a.empId) - rank(b.empId) || a.empId.localeCompare(b.empId);
+      monthRows = r.records.concat(r.absences).sort(byDateEmp);
+      monthIssues = (r.issues || []).slice().sort(byDateEmp);
       // 직원 선택: 이번 달 기록에 나온 사람(번호 순)
       const sel = $('m-emp'), keep = sel.value, seen = {};
       const people = monthRows.slice().sort((a, b) => rank(a.empId) - rank(b.empId)).filter(x => !seen[x.empId] && (seen[x.empId] = true));
@@ -367,7 +369,22 @@
   /** 퇴근 칸: 실제 퇴근, 없으면 지난 날은 '미체크 → 자동(퇴근 예정)' */
   const outOf = x => x.outAt ? x.outAt + (x.outKind === '수동' ? '(수동)' : '') : (x.inAt && x.date < todayStr() ? '미체크 → ' + (x.off || '?') : '');
   function shownMonthRows() { const emp = $('m-emp').value; return emp ? monthRows.filter(x => x.empId === emp) : monthRows; }
+  function shownIssues() { const emp = $('m-emp').value; return emp ? monthIssues.filter(x => x.empId === emp) : monthIssues; }
+  /* 이상 목록: 미체크·지각·조퇴·출근/퇴근 미체크(빨강), 연장·휴일 근무(기록용) */
+  const ISSUE_KINDS = ['미체크', '지각', '조퇴', '출근 미체크', '퇴근 미체크', '연장', '휴일 근무'];
+  const ISSUE_BAD = { '미체크': 1, '지각': 1, '조퇴': 1, '출근 미체크': 1, '퇴근 미체크': 1 };
+  function renderIssues() {
+    const el = $('m-table'), rows = shownIssues();
+    $('m-sum').hidden = true;
+    const cnt = k => rows.filter(x => x.kind === k).length;
+    const sum = '<div class="issue-sum">' + ISSUE_KINDS.map(k => '<span class="' + (ISSUE_BAD[k] ? 'bad' : '') + '">' + esc(k) + ' <b>' + cnt(k) + '</b></span>').join('') + '</div>';
+    if (!rows.length) { el.innerHTML = sum + '<div class="empty">이상 항목이 없습니다.</div>'; return; }
+    el.innerHTML = sum + '<table class="grid"><thead><tr><th>날짜</th><th>이름</th><th>구분</th><th>내용</th></tr></thead><tbody>'
+      + rows.map(x => '<tr><td>' + esc(x.date) + '</td><td>' + esc(x.name) + '</td><td><span class="badge ' + (ISSUE_BAD[x.kind] ? 'missing' : 'manual') + '">' + esc(x.kind) + '</span></td><td>' + esc(x.text) + '</td></tr>').join('')
+      + '</tbody></table><p class="muted" style="margin:8px 4px 0;font-size:13px">고칠 기록은 일별 현황에서 그 날짜를 골라 수정합니다. 연장·휴일 근무는 기록용입니다.</p>';
+  }
   function renderMonth() {
+    if ($('m-view').value === 'issues') return renderIssues();
     const el = $('m-table'), rows = shownMonthRows();
     const n = k => rows.filter(x => KIND_CLS[kindOf(x)] === k).length;
     $('m-sum').hidden = !monthRows.length;
@@ -381,21 +398,32 @@
   $('m-load').onclick = loadMonth;
   $('m-ym').onchange = loadMonth;
   $('m-emp').onchange = renderMonth;
+  $('m-view').onchange = renderMonth;
 
   $('m-csv').onclick = () => {
-    if (!monthRows.length) return toast('먼저 조회해 주세요.', 'err');
-    const rows = shownMonthRows(), who = $('m-emp').value ? '_' + rows[0].name : '';
+    if (!monthRows.length && !monthIssues.length) return toast('먼저 조회해 주세요.', 'err');
     // 엑셀에서 =,+,-,@ 로 시작하는 값이 수식으로 실행되지 않도록 앞에 ' 를 붙임
     const q = v => { let t = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+    const empName = () => { const o = $('m-emp').selectedOptions[0]; return $('m-emp').value && o ? '_' + o.textContent : ''; };
+    if ($('m-view').value === 'issues') {
+      const rows = shownIssues();
+      if (!rows.length) return toast('이상 항목이 없습니다.', 'err');
+      const lines = [['날짜', '이름', '직원ID', '구분', '내용'].map(q).join(',')].concat(rows.map(x => [x.date, x.name, x.empId, x.kind, x.text].map(q).join(',')));
+      return downloadCsv(lines, '출퇴근이상_' + $('m-ym').value + empName() + '.csv');
+    }
+    const rows = shownMonthRows(), who = empName();
     const lines = [['날짜', '이름', '직원ID', '출근', '퇴근', '퇴근구분', '인정출근', '퇴근예정', '스캔시각', '구분', '메모'].map(q).join(',')]
       .concat(rows.map(x => [x.date, x.name, x.empId, x.inAt || '', outOf(x), x.outKind || '', x.slot, x.off, x.scanAt, kindOf(x), x.memo].map(q).join(',')));
+    downloadCsv(lines, '출퇴근기록_' + $('m-ym').value + who + '.csv');
+  };
+  function downloadCsv(lines, name) {
     const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = '출퇴근기록_' + $('m-ym').value + who + '.csv';
+    a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  };
+  }
 
   window.Poten.configBanner();
   if (key) login(key); else $('v-login').hidden = false;
