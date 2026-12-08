@@ -290,3 +290,12 @@ body.deputy [data-act="delete"] { display: none; }
   .board-sum span { padding: 8px 11px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* PC '내 근무기록'(record.html) */
+.pc-record .login-card { max-width: 440px; margin: 24px auto; }
+.pc-record .code-input { letter-spacing: .4em; font-size: 22px; font-weight: 700; text-align: center; }
+.pc-record .lg-sent { font-size: 14px; color: var(--done); font-weight: 600; line-height: 1.5; margin: 0 0 12px; }
+.pc-record .linkbtn { display: block; margin: 6px auto 0; }
+.pc-record .foot .linkbtn { display: inline; margin: 0; padding: 4px; }
+.review-banner.static { cursor: default; }
+@media (min-width: 760px) { .pc-record #my-month { padding: 24px 28px; } }
