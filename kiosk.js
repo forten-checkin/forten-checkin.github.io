@@ -127,8 +127,10 @@
       const left = toMin(day.scanEnd) - Clock.minutes();
       $('k-left').textContent = day.scanEnd + '까지' + (left >= 0 && left <= 30 ? ' (' + left + '분 남음)' : '') + ' · 아직 ' + day.remaining + '명';
     }
-    // 화면 켜 둠은 체크 시간에만. 그 밖에는 기기 화면 꺼짐 시간대로 꺼짐(누가 오후에 화면을 건드려도 밤새 켜져 있지 않게)
-    const keepOn = localState() === 'open';
+    // 화면 켜 둠은 실제 체크 시간(07:30~10:05)에만. 시험 모드(TEST_IGNORE_WINDOW=Y)여도 실제 시각으로 판단
+    // (시험 모드는 하루 종일 'open'이라, 퇴근 뒤 화면이 켜지면 카메라와 함께 밤새 켜져 배터리가 방전된 적 있음 2026-12-07)
+    const nowMin = Clock.minutes();
+    const keepOn = !!(day && day.scanDay && nowMin >= toMin(day.scanStart) && nowMin <= toMin(day.scanEnd));
     if (keepOn && !wakeLock && !document.hidden) requestWakeLock();
     else if (!keepOn && wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
   }
