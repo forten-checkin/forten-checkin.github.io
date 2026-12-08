@@ -20,11 +20,69 @@
   function load() { try { return JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { return null; } }
   function save(c) { localStorage.setItem(LS, JSON.stringify(c)); }
 
-  async function hmacHex(keyStr, msg) {
-    const enc = new TextEncoder();
-    const key = await crypto.subtle.importKey('raw', enc.encode(keyStr), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-    const sig = await crypto.subtle.sign('HMAC', key, enc.encode(msg));
+  /* ───── 기기 키 ─────
+   * 브라우저가 꺼내 주지 않는 키(CryptoKey, extractable:false)로 IndexedDB에 보관.
+   * 이 휴대폰 안에서 QR 서명에만 쓸 수 있고, 키 값을 읽어 다른 폰으로 옮길 수 없음(예전에는 localStorage에 글자 그대로 저장) */
+  const KEYDB = 'potenCheckinKeys', KEYSTORE = 'keys';
+  let hkey = null;   // 이 폰의 기기 키
+  let keyErr = '';
+  function idb(mode, fn) {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) return reject(new Error('no indexedDB'));
+      const o = indexedDB.open(KEYDB, 1);
+      o.onupgradeneeded = () => o.result.createObjectStore(KEYSTORE);
+      o.onerror = () => reject(o.error);
+      o.onsuccess = () => {
+        const db = o.result;
+        let rq;
+        try {
+          const tx = db.transaction(KEYSTORE, mode);
+          rq = fn(tx.objectStore(KEYSTORE));
+          tx.oncomplete = () => { db.close(); resolve(rq && rq.result); };
+          tx.onerror = tx.onabort = () => { db.close(); reject(tx.error); };
+        } catch (e) { db.close(); reject(e); }
+      };
+    });
+  }
+  const keyGet = id => idb('readonly', st => st.get(id));
+  const keyOnly = (id, k) => idb('readwrite', st => { st.clear(); return st.put(k, id); }); // 한 폰에 키 하나
+  const keyClear = () => idb('readwrite', st => st.clear());
+  function importKey(secretHex) {
+    return crypto.subtle.importKey('raw', new TextEncoder().encode(secretHex), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  }
+  async function sign(msg) {
+    const sig = await crypto.subtle.sign('HMAC', hkey, new TextEncoder().encode(msg));
     return Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  /** 앱을 열 때 키 불러오기. 예전 방식(글자 그대로 저장)으로 등록된 폰은 꺼낼 수 없는 키로 옮기고 글자는 지움 */
+  async function loadKey() {
+    keyErr = '';
+    if (cred.secret) {
+      try {
+        const k = await importKey(cred.secret);
+        await keyOnly(cred.deviceId, k);
+        if (await keyGet(cred.deviceId)) { delete cred.secret; save(cred); }
+        hkey = k;
+      } catch (e) {
+        try { hkey = await importKey(cred.secret); } catch (e2) { keyErr = '출근 키를 불러오지 못했습니다.'; }
+      }
+      return;
+    }
+    try {
+      hkey = (await keyGet(cred.deviceId)) || null;
+      if (!hkey) forget('이 휴대폰에서 출근 키가 지워졌습니다(저장 공간 정리 등). 관리자에게 새 코드를 받아 다시 등록해 주세요.');
+    } catch (e) {
+      keyErr = '출근 키를 불러오지 못했습니다. 앱을 완전히 닫았다가 다시 열어 주세요.';
+    }
+  }
+  /** 등록 해제·키 분실: 이 폰의 등록 정보를 지우고 등록 화면으로 */
+  function forget(msg) {
+    localStorage.removeItem(LS);
+    localStorage.removeItem(LAST);
+    keyClear().catch(() => {});
+    cred = null; hkey = null; info = null;
+    toast(msg, 'err');
+    showRegister();
   }
 
   /* ───── 등록 ───── */
@@ -87,8 +145,14 @@
     try {
       const bytes = crypto.getRandomValues(new Uint8Array(32));
       const secret = Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+      // 키를 안전하게 저장할 수 있는 브라우저인지 먼저 확인(코드를 쓰기 전에)
+      const k = await importKey(secret);
+      try { await keyOnly('pending', k); if (!(await keyGet('pending'))) throw new Error(); }
+      catch (e) { throw new Error('이 브라우저는 출근 키를 저장할 수 없습니다. 크롬(아이폰은 사파리)에서 열어 주세요. 비공개(시크릿) 모드도 안 됩니다.'); }
       const r = await api('register', { code: code, secret: secret, ua: navigator.userAgent });
-      cred = { deviceId: r.deviceId, secret: secret, empId: r.empId, name: r.name, at: Date.now() };
+      await keyOnly(r.deviceId, k);
+      hkey = k;
+      cred = { deviceId: r.deviceId, empId: r.empId, name: r.name, at: Date.now() }; // 키 글자는 저장하지 않음
       save(cred);
       try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
       sessionStorage.removeItem('regCode');
@@ -116,19 +180,20 @@
       if (c && c.deviceId === cred.deviceId && c.info && c.info.day && (c.info.day.test || c.info.day.date === p.y + '-' + pad(p.m) + '-' + pad(p.d))) info = c.info;
     } catch (e) { /* 무시 */ }
     render();
+    if (!hkey) loadKey().then(() => { if (cred) { qrStep = -1; render(); } });
     refresh();
   }
 
+  let fetching = false, lastTry = 0;
   async function refresh() {
     clearTimeout(pollTimer);
+    if (!cred) return;
+    fetching = true; lastTry = Date.now();
     try {
       const r = await api('me', { deviceId: cred.deviceId });
+      if (!cred) return;
       if (!r.registered) {
-        localStorage.removeItem(LS);
-        localStorage.removeItem(LAST);
-        cred = null;
-        toast('등록이 해제된 휴대폰입니다. 관리자에게 새 코드를 받아 다시 등록해 주세요.', 'err');
-        showRegister();
+        forget('등록이 해제된 휴대폰입니다. 관리자에게 새 코드를 받아 다시 등록해 주세요.');
         return;
       }
       // '출근이 기록되었습니다'는 서버가 '대기'라고 했던 사람이 '출근'으로 바뀔 때만(앱을 막 열었거나 방금 등록한 경우는 제외)
@@ -142,7 +207,10 @@
       try { localStorage.setItem(LAST, JSON.stringify({ deviceId: cred.deviceId, info: r })); } catch (e) { /* 저장 불가 */ }
     } catch (e) {
       offlineMsg = e.message;
+    } finally {
+      fetching = false;
     }
+    if (!cred) return;
     render();
     // QR 화면에서는 출근 완료를 알아채려고 15초마다 확인(너무 잦으면 서버·휴가시스템 파일 호출이 늘어남)
     pollTimer = setTimeout(refresh, mode() === 'qr' ? 15000 : 60000);
@@ -197,13 +265,26 @@
     $('board').innerHTML = day ? boardHtml(day, { me: cred.empId || (info.me && info.me.empId) }) +'<div class="updated">' + Clock.hm() + ' 기준</div>' : '<div class="empty">' + (offlineMsg ? '현황을 불러오지 못했습니다.' : '불러오는 중…') + '</div>';
   }
 
+  /** 서버가 오늘 알려 준 QR 난수(미리 만든 QR을 막는 값). 날짜가 다르면 없음 → 새로 받아 옴 */
+  function todayNonce() {
+    const q = info && info.qr, p = Clock.seoulParts();
+    return q && q.date === p.y + '-' + pad(p.m) + '-' + pad(p.d) ? q.nonce : '';
+  }
+
   async function drawQR() {
     const step = Math.floor(Clock.now() / STEP_MS);
     if (step === qrStep) return;
-    qrStep = step;
-    const sig = (await hmacHex(cred.secret, cred.deviceId + '.' + step)).slice(0, 20);
     const el = $('qr');
-    if (el) el.innerHTML = qrSvg('PT2.' + cred.deviceId + '.' + step + '.' + sig, 8);
+    const nonce = todayNonce();
+    if (!hkey || !nonce) {
+      const msg = keyErr || (hkey ? 'QR 준비 중… 인터넷 연결을 확인해 주세요' : 'QR 준비 중…');
+      if (el && el.dataset.wait !== msg) { el.innerHTML = '<div class="qr-wait">' + esc(msg) + '</div>'; el.dataset.wait = msg; }
+      if (hkey && !fetching && Date.now() - lastTry > 5000) refresh(); // 오늘 난수를 아직 못 받았으면 5초마다 다시
+      return;
+    }
+    qrStep = step;
+    const sig = (await sign(cred.deviceId + '.' + step + '.' + nonce)).slice(0, 20);
+    if (el && cred) { delete el.dataset.wait; el.innerHTML = qrSvg('PT3.' + cred.deviceId + '.' + step + '.' + sig, 8); }
   }
 
   function tickQR() {

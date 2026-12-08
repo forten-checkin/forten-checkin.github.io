@@ -189,7 +189,7 @@
       try {
         if (detector) {
           const codes = await detector.detect(v);
-          const same = pend && codes.find(c => c.rawValue.indexOf('PT2.' + pend.dev + '.') === 0);
+          const same = pend && codes.find(c => c.rawValue.indexOf('PT3.' + pend.dev + '.') === 0);
           if (codes.length) text = (same || codes[0]).rawValue;
         } else if (window.jsQR) {
           const c = $('canvas');
@@ -221,11 +221,11 @@
   async function handle(text, at) {
     wake();
     const now = Date.now();
-    if (text.indexOf('PT2.') !== 0) {
+    if (text.indexOf('PT3.') !== 0) {
       if (text === last.text && now - last.at < 6000) return;
       last = { text: text, at: now };
       hold(null);
-      showResult('err', text.indexOf('PT1.') === 0
+      showResult('err', /^PT[12]\./.test(text)
         ? '<div class="big">앱을 새로 열어 주세요</div><div class="msg">휴대폰의 출근 앱이 예전 화면입니다.<br>완전히 닫았다가 다시 열어 주세요.</div>'
         : '<div class="big">출근 QR이 아닙니다</div><div class="msg">포텐 출근 앱의 QR을 비춰 주세요.</div>', 3000);
       beep(false);
