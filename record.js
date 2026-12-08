@@ -21,7 +21,7 @@
   function showLogin(msg) {
     $('v-main').hidden = true; $('v-login').hidden = false; $('whoami').textContent = '';
     $('lg-step1').hidden = false; $('lg-step2').hidden = true;
-    if (msg) toast(msg, 'err');
+    if (msg) toast(msg); // 로그인 만료는 오류가 아니라 안내
     setTimeout(() => $('lg-email').focus(), 0);
   }
   async function loadMe(keepMonth) {

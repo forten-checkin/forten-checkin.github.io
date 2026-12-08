@@ -8,7 +8,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="style.css?v=2612081856">
+<link rel="stylesheet" href="style.css?v=2612081925">
 <title>출퇴근 체크기</title>
 <style>
   html, body.kiosk { background: #0b1120; color: #fff; overflow: hidden; }
@@ -17,32 +17,38 @@
   .k-top { display: flex; justify-content: space-between; align-items: center; font-size: 17px; font-weight: 600; color: #aab6c9; }
   .k-clock { font-size: 34px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; line-height: 1; }
   #k-active { flex: none; }
-  .k-cam { position: relative; border-radius: 22px; overflow: hidden; background: #000; aspect-ratio: 4 / 3; max-height: 46vh; width: 100%; }
+  .k-cam { position: relative; border-radius: 14px; overflow: hidden; background: #000; aspect-ratio: 4 / 3; max-height: 46vh; width: 100%; }
   .k-cam video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
   .k-cam .frame { position: absolute; top: 12%; bottom: 12%; left: 50%; aspect-ratio: 1; transform: translateX(-50%); border: 5px solid #fff; border-radius: 26px; box-shadow: 0 0 0 999px rgba(11,17,32,.45); transition: border-color .15s; }
   .k-active-hold .frame { border-color: #3ee08f !important; }
   .k-guide { text-align: center; font-size: 26px; font-weight: 800; line-height: 1.3; margin-top: 14px; letter-spacing: -.03em; }
   .k-guide small { display: block; font-size: 17px; font-weight: 500; color: #aab6c9; margin-top: 4px; letter-spacing: -.01em; }
   .k-active-hold .k-guide { color: #3ee08f; }
-  .k-board { background: #151d2f; border-radius: 22px; padding: 16px 18px; overflow: auto; scrollbar-width: none; flex: 1 1 auto; min-height: 0; }
+  .k-board { background: #151d2f; border-radius: 14px; padding: 16px 18px; overflow: auto; scrollbar-width: none; flex: 1 1 auto; min-height: 0; }
   .k-board .board-head { margin-bottom: 10px; }
   .k-board .board-list .row { border-color: #263149; }
   .k-board .who .note, .k-board .board-sub, .k-board .times .arrow, .k-board .empty { color: #aab6c9; }
   .k-board .times .arrow + b, .k-board .times.from-leave b { color: #cfd8e6; }
-  .k-board .c-done, .k-board .badge.done { background: #0d4a37; color: #7df0bb; }
-  .k-board .c-pending, .k-board .badge.pending { background: #2a354c; color: #d3dcea; }
-  .k-board .c-leave, .k-board .badge.leave { background: #4d3512; color: #ffd08a; }
-  .k-board .c-missing, .k-board .badge.missing { background: #561c2a; color: #ffb3c0; }
+  .k-board .badge.done { color: #7df0bb; }
+  .k-board .badge.pending { color: #d3dcea; }
+  .k-board .badge.leave { color: #ffd08a; }
+  .k-board .badge.missing { color: #ffb3c0; }
+  .k-board .board-sum { border-color: #263149; }
+  .k-board .board-sum span { background: #151d2f !important; color: #aab6c9 !important; border-color: #263149; }
+  .k-board .board-sum b { color: #fff; }
+  .k-board .board-sum .c-done b { color: #7df0bb; }
+  .k-board .board-sum .c-leave b { color: #ffd08a; }
+  .k-board .board-sum .c-missing b { color: #ffb3c0; }
   .k-board .who .note.pend { color: #ffd08a; }
   .k-result { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; z-index: 20; }
   .k-result.ok { background: #047857; }
-  .k-result.in { background: #1f48d8; }
+  .k-result.in { background: #1f3f8a; }
   .k-result.out { background: #047857; }
   .k-result.info { background: #334155; }
   .k-result.ask { background: #0f1a33; }
   .k-result .k-choices { display: flex; gap: 4vmin; margin-top: 5vmin; }
   .k-result .k-choices button { min-width: 34vmin; padding: 4vmin 6vmin; border: 0; border-radius: 28px; font: inherit; font-size: clamp(34px, 8vmin, 72px); font-weight: 800; color: #fff; cursor: pointer; }
-  .k-result .k-choices .c-in { background: #2b5cff; }
+  .k-result .k-choices .c-in { background: #2f56b8; }
   .k-result .k-choices .c-out { background: #059669; }
   .k-result .k-choices .c-cancel { background: #475569; }
   .k-result .k-count { font-size: clamp(18px, 3.6vmin, 28px); color: #aab6c9; margin-top: 4vmin; }
@@ -110,9 +116,9 @@
 <div class="k-hint" id="k-hint">화면을 한 번 누르면 전체화면과 소리가 켜집니다</div>
 <canvas id="canvas" hidden></canvas>
 
-<script src="config.js?v=2612081856"></script>
-<script src="vendor/jsQR.js?v=2612081856"></script>
-<script src="common.js?v=2612081856"></script>
-<script src="kiosk.js?v=2612081856"></script>
+<script src="config.js?v=2612081925"></script>
+<script src="vendor/jsQR.js?v=2612081925"></script>
+<script src="common.js?v=2612081925"></script>
+<script src="kiosk.js?v=2612081925"></script>
 </body>
 </html>
