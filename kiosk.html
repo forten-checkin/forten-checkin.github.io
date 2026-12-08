@@ -8,8 +8,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="style.css?v=2612081149">
-<title>출근 체크기</title>
+<link rel="stylesheet" href="style.css?v=2612081349">
+<title>출퇴근 체크기</title>
 <style>
   html, body.kiosk { background: #0b1120; color: #fff; overflow: hidden; }
   .k-wrap { height: 100vh; height: 100dvh; display: flex; flex-direction: column; padding: 16px; gap: 14px; }
@@ -35,6 +35,17 @@
   .k-board .who .note.pend { color: #ffd08a; }
   .k-result { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; z-index: 20; }
   .k-result.ok { background: #047857; }
+  .k-result.in { background: #1f48d8; }
+  .k-result.out { background: #047857; }
+  .k-result.info { background: #334155; }
+  .k-result.ask { background: #0f1a33; }
+  .k-result .k-choices { display: flex; gap: 4vmin; margin-top: 5vmin; }
+  .k-result .k-choices button { min-width: 34vmin; padding: 4vmin 6vmin; border: 0; border-radius: 28px; font: inherit; font-size: clamp(34px, 8vmin, 72px); font-weight: 800; color: #fff; cursor: pointer; }
+  .k-result .k-choices .c-in { background: #2b5cff; }
+  .k-result .k-choices .c-out { background: #059669; }
+  .k-result .k-choices .c-cancel { background: #475569; }
+  .k-result .k-count { font-size: clamp(18px, 3.6vmin, 28px); color: #aab6c9; margin-top: 4vmin; }
+  .k-board .tag.out { background: #263149; color: #aab6c9; }
   .k-result.err { background: #b91c38; }
   .k-result.wait { background: rgba(11,17,32,.9); }
   .k-result .big { font-size: clamp(40px, 11vmin, 92px); font-weight: 800; line-height: 1.2; letter-spacing: -.03em; }
@@ -67,8 +78,8 @@
 <!-- 처음 한 번: 공기계 등록 -->
 <div class="k-setup" id="v-setup" hidden>
   <div class="card">
-    <h2>출근 체크기(공기계) 등록</h2>
-    <p class="muted">관리자 키를 입력하면 이 기기가 출근 체크기로 등록됩니다. 관리자 키는 이 기기에 저장되지 않습니다.</p>
+    <h2>출퇴근 체크기(공기계) 등록</h2>
+    <p class="muted">관리자 키를 입력하면 이 기기가 출퇴근 체크기로 등록됩니다. 관리자 키는 이 기기에 저장되지 않습니다.</p>
     <label class="field"><span>관리자 키</span><input id="s-key" type="password" autocomplete="off"></label>
     <label class="field"><span>기기 이름</span><input id="s-label" value="지문인식기 옆 체크기"></label>
     <button class="btn block" id="s-btn">등록하기</button>
@@ -77,11 +88,11 @@
 
 <!-- 운영 화면 -->
 <div class="k-wrap" id="v-run" hidden>
-  <div class="k-top"><span id="k-title">출근 체크기</span><span class="k-clock" id="k-clock"></span></div>
+  <div class="k-top"><span id="k-title">출퇴근 체크기</span><span class="k-clock" id="k-clock"></span></div>
 
   <div id="k-active" hidden>
     <div class="k-cam"><video id="video" playsinline muted autoplay disablepictureinpicture></video><div class="frame"></div></div>
-    <div class="k-guide"><span id="k-guide">출근 QR을 네모 칸에 비춰 주세요</span><small id="k-left"></small></div>
+    <div class="k-guide"><span id="k-guide">출근·퇴근 QR을 네모 칸에 비춰 주세요</span><small id="k-left"></small></div>
   </div>
 
   <div class="k-standby" id="k-standby" hidden>
@@ -97,9 +108,9 @@
 <div class="k-hint" id="k-hint">화면을 한 번 누르면 전체화면과 소리가 켜집니다</div>
 <canvas id="canvas" hidden></canvas>
 
-<script src="config.js?v=2612081149"></script>
-<script src="vendor/jsQR.js?v=2612081149"></script>
-<script src="common.js?v=2612081149"></script>
-<script src="kiosk.js?v=2612081149"></script>
+<script src="config.js?v=2612081349"></script>
+<script src="vendor/jsQR.js?v=2612081349"></script>
+<script src="common.js?v=2612081349"></script>
+<script src="kiosk.js?v=2612081349"></script>
 </body>
 </html>

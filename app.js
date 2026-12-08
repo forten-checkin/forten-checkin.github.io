@@ -1,4 +1,4 @@
-/* 개인 휴대폰 화면: 등록 + 2초마다 바뀌는 실시간 출근 QR */
+/* 개인 휴대폰 화면: 등록 + 2초마다 바뀌는 실시간 출퇴근 QR (출근 전엔 출근용, 출근 뒤엔 퇴근용으로 같은 QR) */
 (function () {
   const { api, Clock, esc, boardHtml, qrSvg, toast, toMin, pad } = window.Poten;
   const LS = 'potenCheckinDevice.v1';
@@ -196,12 +196,13 @@
         forget('등록이 해제된 휴대폰입니다. 관리자에게 새 코드를 받아 다시 등록해 주세요.');
         return;
       }
-      // '출근이 기록되었습니다'는 서버가 '대기'라고 했던 사람이 '출근'으로 바뀔 때만(앱을 막 열었거나 방금 등록한 경우는 제외)
-      const before = info && info.me ? info.me.status : '';
+      // '출근/퇴근이 기록되었습니다'는 이 화면을 보는 동안 바뀌었을 때만(앱을 막 열었거나 방금 등록한 경우는 제외)
+      const b = info && info.me && 'inAt' in info.me ? info.me : null;
       info = r;
-      if (before === 'pending' && r.me && r.me.status === 'done') {
-        try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) {}
-        toast('출근이 기록되었습니다.', 'ok');
+      const ding = msg => { try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) {} toast(msg, 'ok'); };
+      if (b && r.me) {
+        if (!b.inAt && r.me.inAt) ding('출근이 기록되었습니다.');
+        else if (r.me.outAt && r.me.outAt !== b.outAt) { ding('퇴근이 기록되었습니다.'); showAgain = false; }
       }
       offlineMsg = '';
       try { localStorage.setItem(LAST, JSON.stringify({ deviceId: cred.deviceId, info: r })); } catch (e) { /* 저장 불가 */ }
@@ -216,43 +217,53 @@
     pollTimer = setTimeout(refresh, mode() === 'qr' ? 15000 : 60000);
   }
 
+  /** 출퇴근 QR을 쓸 수 있는 시간(07:30~OUT_END 21:00) */
   function windowState() {
     const day = info && info.day;
     const start = toMin(day ? day.scanStart : '07:30');
-    const end = toMin(day ? day.scanEnd : '10:05');
-    if (day && day.test) return day.windowState;
+    const end = toMin(day ? (day.outEnd || day.scanEnd) : '21:00');
+    if (day && day.test) return day.kioskOpen ? 'open' : day.windowState;
     const now = Clock.minutes();
     return now < start ? 'before' : now > end ? 'after' : 'open';
   }
 
+  let showAgain = false; // 퇴근한 뒤 [QR 다시 보기](퇴근 시각을 고쳐 찍을 때)
   function mode() {
     if (!info) return windowState() === 'open' ? 'qr' : 'offline'; // 응답 전·연결 안 될 때도 체크 시간이면 QR
     const me = info.me;
-    if (!me || me.status === 'leave') return 'none';
-    if (me.status === 'done') return 'done';
+    if (!me || me.fullDay) return 'none';
+    if (me.outAt && !showAgain) return 'out';
     return windowState() === 'open' ? 'qr' : windowState();
   }
 
   function render() {
     const m = mode();
     const day = info && info.day;
+    const me = info && info.me;
     const st = $('state');
     let h = offlineMsg ? '<div class="notice err">' + esc(offlineMsg) + '</div>' : '';
+    if (info && info.notice) h += '<div class="notice warn">' + esc(info.notice) + '</div>';
     const big = (t, msg) => '<div class="state-big">' + t + '</div>' + (msg ? '<p class="state-msg">' + msg + '</p>' : '');
+    const times = (a, av, b, bv) => '<div class="state-times"><div><small>' + a + '</small><b>' + esc(av || '-') + '</b></div><div><small>' + b + '</small><b>' + esc(bv || '-') + '</b></div></div>';
     if (m === 'qr') {
-      h += big('체크기에 비춰 주세요', '지문을 찍은 뒤, 2~3초 그대로 들고 계세요')
+      const inDone = !!(me && me.inAt);
+      let sub = '2~3초 그대로 들고 계세요';
+      if (inDone) sub = '출근 ' + esc(me.inAt) + (me.outPlan ? ' · 퇴근 예정 ' + esc(me.outPlan) : '')
+        + (me.outMissing ? '<br>퇴근 예정이 지났습니다. 지금 찍으면 실제 퇴근 시각으로 기록됩니다' : '');
+      else if (me && me.frontEnd && Clock.minutes() <= toMin(me.frontEnd) + 5) sub = '휴가 뒤 ' + esc(me.frontEnd) + '까지 출근 QR을 찍어 주세요';
+      h += big(inDone ? '퇴근할 때 비춰 주세요' : '출근할 때 비춰 주세요', sub)
         + '<div class="qr-box" id="qr"></div><div class="live" id="live"></div>'
-        + '<p class="state-msg">' + esc(day ? day.scanEnd : '10:05') + '까지 · 캡처 화면은 인정되지 않습니다</p>'
+        + '<p class="state-msg">' + esc(day ? (day.outEnd || '21:00') : '21:00') + '까지 · 캡처 화면은 인정되지 않습니다</p>'
         + '<p class="state-tip">잘 안 읽히면 휴대폰 화면 밝기를 올려 주세요</p>';
-    } else if (m === 'done') {
-      const me = info.me;
-      h += big('출근 완료')
-        + '<div class="state-times"><div><small>인정 출근</small><b>' + esc(me.slot) + '</b></div><div><small>퇴근 예정</small><b>' + esc(me.off) + '</b></div></div>'
-        + (me.kind === '수동' ? '<p class="state-msg">관리자가 입력한 기록입니다</p>' : '');
+    } else if (m === 'out') {
+      h += big('퇴근 완료', '수고하셨습니다') + times('출근', me.inAt, '퇴근', me.outAt)
+        + (me.kind === '수동' ? '<p class="state-msg">출근은 관리자가 입력한 기록입니다</p>' : '')
+        + (windowState() === 'open' ? '<p class="state-msg"><button class="btn sm ghost" id="again">QR 다시 보기 (퇴근 시각 고치기)</button></p>' : '');
     } else if (m === 'before') {
       h += big(esc(day.scanStart) + '부터 찍을 수 있어요', '시간이 되면 QR이 자동으로 나옵니다');
     } else if (m === 'after') {
-      h += big('체크 시간이 지났습니다', '관리자에게 수동 입력을 요청해 주세요');
+      h += me && me.inAt ? big('체크 시간이 지났습니다', '출근 ' + esc(me.inAt) + ' · 퇴근 기록이 없으면 관리자에게 알려 주세요')
+        : big('체크 시간이 지났습니다', '관리자에게 수동 입력을 요청해 주세요');
     } else if (m === 'none') {
       h += big('오늘은 체크하지 않아도 됩니다', esc(info.reason));
     } else {
@@ -261,6 +272,8 @@
     st.className = 'hero ' + m;
     if (h !== renderedHtml) { st.innerHTML = renderedHtml = h; qrStep = -1; } // 같은 내용이면 QR이 깜빡이지 않도록 그대로 둠
     renderedMode = m;
+    const again = $('again');
+    if (again) again.onclick = () => { showAgain = true; render(); setTimeout(() => { showAgain = false; render(); }, 3 * 60000); };
     if (m === 'qr') tickQR();
     $('board').innerHTML = day ? boardHtml(day, { me: cred.empId || (info.me && info.me.empId) }) +'<div class="updated">' + Clock.hm() + ' 기준</div>' : '<div class="empty">' + (offlineMsg ? '현황을 불러오지 못했습니다.' : '불러오는 중…') + '</div>';
   }

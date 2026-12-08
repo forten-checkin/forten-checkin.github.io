@@ -1,4 +1,6 @@
-/* 공기계(출근 체크기): 07:30~10:05에만 카메라로 개인 QR을 읽고, 전원 체크 시 자동 종료 */
+/* 공기계(출퇴근 체크기): 근무일 07:30~21:00(OUT_END) 카메라로 개인 QR을 읽어 출근·퇴근을 기록.
+ * 출근/퇴근은 서버가 그날 기록으로 정하고, 필요하면 공기계에서 [출근]/[퇴근] 선택·이른 퇴근 확인을 받음.
+ * 대상자가 모두 퇴근을 찍었거나 남은 사람이 휴가 일정이면 21:00 전이라도 카메라·화면 켜 둠을 끔 */
 (function () {
   const { api, Clock, esc, boardHtml, toast, toMin, pad } = window.Poten;
   const LS = 'potenKiosk.v1';
@@ -73,17 +75,18 @@
     statusTimer = setTimeout(loadStatus, localState() === 'open' ? 60000 : 300000);
   }
 
+  /** 출퇴근 스캔 시간(07:30~OUT_END). 시험 모드(TEST_IGNORE_WINDOW)는 서버가 알려 준 값 */
   function localState() {
     if (!day || !day.scanDay) return 'none';
-    if (day.test) return day.windowState;
+    if (day.test) return day.kioskOpen ? 'open' : day.windowState;
     const now = Clock.minutes();
-    return now < toMin(day.scanStart) ? 'before' : now > toMin(day.scanEnd) ? 'after' : 'open';
+    return now < toMin(day.scanStart) ? 'before' : now > toMin(day.outEnd || '21:00') ? 'after' : 'open';
   }
 
   function apply() {
     const st = localState();
     lastLocalState = st;
-    const on = !!day && st === 'open' && !day.allDone;
+    const on = !!day && st === 'open' && !day.outAllDone;
     setActive(on);
     renderBoard();
     if (!on) renderStandby(st);
@@ -100,9 +103,9 @@
     if (lastError && !day) msg = '서버에 연결하지 못했습니다.<br>' + esc(lastError);
     else if (!day) msg = '불러오는 중…';
     else if (!day.scanDay) msg = esc(day.reason || '오늘은 탄력근무 출근 체크가 없습니다.') + '<br>체크일이 되면 자동으로 켜집니다.';
-    else if (day.allDone) msg = '오늘 출근 체크 완료<br>대상자 모두 체크했습니다.';
-    else if (st === 'before') msg = esc(day.scanStart) + '에 출근 체크가 시작됩니다.';
-    else if (st === 'after') msg = '오늘 출근 체크 시간이 끝났습니다.<br>지각은 관리자에게 수동 입력을 요청해 주세요.';
+    else if (day.outAllDone) msg = '오늘 출퇴근 체크가 모두 끝났습니다.<br>수고하셨습니다.';
+    else if (st === 'before') msg = esc(day.scanStart) + '에 출퇴근 체크가 시작됩니다.';
+    else if (st === 'after') msg = '오늘 출퇴근 체크 시간이 끝났습니다.<br>빠진 기록은 관리자에게 알려 주세요.';
     if (lastError && day) msg += '<br><small>' + esc(lastError) + '</small>';
     $('sb-msg').innerHTML = msg;
   }
@@ -117,20 +120,22 @@
       $('k-dimmsg').style.transform = 'translate(' + (Math.random() * 200 - 100) + 'px,' + (Math.random() * 300 - 150) + 'px)';
     }
     if (!document.body.classList.contains('k-dim') && Date.now() - lastActive > IDLE_MS && $('k-result').hidden) {
-      $('k-dimmsg').textContent = active ? '출근 QR을 비추면 화면이 밝아집니다' : '화면을 누르면 밝아집니다';
+      $('k-dimmsg').textContent = active ? 'QR을 비추면 화면이 밝아집니다' : '화면을 누르면 밝아집니다';
       document.body.classList.add('k-dim');
     }
     // 날짜가 바뀌면 전날 현황을 지우고 다시 불러옴(시험 모드는 TEST_DATE라 오늘과 다른 게 정상)
     if (day && !day.test && day.date !== p.y + '-' + pad(p.m) + '-' + pad(p.d)) { day = null; apply(); loadStatus(); }
     if (day && !day.test && localState() !== lastLocalState) { lastLocalState = localState(); loadStatus(); }
     if (active && day) {
-      const left = toMin(day.scanEnd) - Clock.minutes();
-      $('k-left').textContent = day.scanEnd + '까지' + (left >= 0 && left <= 30 ? ' (' + left + '분 남음)' : '') + ' · 아직 ' + day.remaining + '명';
+      const nowM = Clock.minutes(), inLeft = toMin(day.scanEnd) - nowM;
+      const ppl = day.people || [], arrived = ppl.filter(x => x.arrived).length, out = ppl.filter(x => x.out).length;
+      $('k-left').textContent = (inLeft >= 0 ? '출근 ' + day.scanEnd + '까지' + (inLeft <= 30 ? ' (' + inLeft + '분 남음)' : '') + ' · 아직 ' + day.remaining + '명'
+        : '출근 ' + arrived + '명 · 퇴근 ' + out + '명 · ' + (day.outEnd || '21:00') + '까지');
     }
-    // 화면 켜 둠은 실제 체크 시간(07:30~10:05)에만. 시험 모드(TEST_IGNORE_WINDOW=Y)여도 실제 시각으로 판단
-    // (시험 모드는 하루 종일 'open'이라, 퇴근 뒤 화면이 켜지면 카메라와 함께 밤새 켜져 배터리가 방전된 적 있음 2026-12-07)
+    // 화면 켜 둠은 실제 출퇴근 시간(07:30~OUT_END)에만, 모두 퇴근했으면 풀어 기기 설정(10분) 뒤 꺼지게.
+    // 시험 모드(TEST_IGNORE_WINDOW=Y)여도 실제 시각으로 판단(퇴근 뒤 밤새 켜져 배터리가 방전된 적 있음 2026-12-07)
     const nowMin = Clock.minutes();
-    const keepOn = !!(day && day.scanDay && nowMin >= toMin(day.scanStart) && nowMin <= toMin(day.scanEnd));
+    const keepOn = !!(day && day.scanDay && !day.outAllDone && nowMin >= toMin(day.scanStart) && nowMin <= toMin(day.outEnd || '21:00'));
     if (keepOn && !wakeLock && !document.hidden) requestWakeLock();
     else if (!keepOn && wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
   }
@@ -140,7 +145,7 @@
     $('k-active').hidden = !on;
     $('k-standby').hidden = on;
     // 어두운 화면 중에 카메라가 켜지거나 꺼지면(마감·전원 체크) 안내 문구도 맞게 바꿈
-    $('k-dimmsg').textContent = on ? '출근 QR을 비추면 화면이 밝아집니다' : '화면을 누르면 밝아집니다';
+    $('k-dimmsg').textContent = on ? 'QR을 비추면 화면이 밝아집니다' : '화면을 누르면 밝아집니다';
     if (on && !active) await startCamera();
     else if (!on && active) stopCamera();
   }
@@ -213,7 +218,7 @@
   function hold(p) {
     pend = p;
     $('k-active').classList.toggle('k-active-hold', !!p);
-    $('k-guide').textContent = p ? '좋아요, 그대로 들고 계세요' : '출근 QR을 네모 칸에 비춰 주세요';
+    $('k-guide').textContent = p ? '좋아요, 그대로 들고 계세요' : '출근·퇴근 QR을 네모 칸에 비춰 주세요';
   }
 
   function wake() { lastActive = Date.now(); document.body.classList.remove('k-dim'); }
@@ -250,19 +255,93 @@
     showResult('wait', '<div class="big">확인 중…</div>', 0);
     try {
       const r = await api('scan', Object.assign({ frames: frames }, creds()), 30000);
-      day = r.day;
-      renderBoard();
       cool[dev] = Date.now() + 15000;
-      showResult('ok', '<div class="big">' + esc(r.name) + '</div><div class="sub">' + (r.already ? '이미 체크했습니다' : '출근 완료') + '</div>'
-        + '<div class="state-times"><div><small>인정 출근</small><b>' + esc(r.slot) + '</b></div><div><small>퇴근 예정</small><b>' + esc(r.off) + '</b></div></div>', r.already ? 3000 : 3500);
-      beep(true);
-      // 전원 체크 완료 → 메일·팀룸 발송은 결과를 보여 준 뒤 따로 요청(실패하면 서버가 5분 안에 처리)
-      if (day.allDone) api('kiosk.dispatch', creds(), 60000).catch(() => {});
+      handleScanResult(r, dev);
     } catch (e) {
       cool[dev] = Date.now() + 5000;
       showResult('err', '<div class="big">체크되지 않았습니다</div><div class="msg">' + esc(e.message) + '</div>', 4000);
       beep(false);
     }
+  }
+
+  /** 서버 판정(action)에 맞게 결과 화면. 출근 파랑, 퇴근 초록, 안내 회색, 선택·확인은 버튼 */
+  function handleScanResult(r, dev) {
+    if (r.day) { day = r.day; renderBoard(); }
+    const times = (a, av, b, bv) => '<div class="state-times"><div><small>' + a + '</small><b>' + esc(av || '-') + '</b></div><div><small>' + b + '</small><b>' + esc(bv || '-') + '</b></div></div>';
+    const nm = '<div class="big">' + esc(r.name) + '</div>';
+    if (r.action === 'choose') return askChoice(r, dev);
+    if (r.action === 'confirmEarly') return askEarly(r, dev);
+    if (r.action === 'in' || r.action === 'late') {
+      const late = r.action === 'late' || r.lateMin > 0;
+      showResult('in', nm + '<div class="sub">출근 ' + esc(r.inAt) + (late ? ' · 지각' : '') + '</div>'
+        + (r.slot ? times('인정 출근', r.slot, '퇴근 예정', r.off) : '<div class="msg">인정 출근 시각은 관리자가 정합니다.</div>'), 3500);
+      beep(true);
+      // 전원 출근 → 팀룸 발송은 결과를 보여 준 뒤 따로 요청(실패하면 서버가 5분 안에 처리)
+      if (day && day.allDone) api('kiosk.dispatch', creds(), 60000).catch(() => {});
+    } else if (r.action === 'out' || r.action === 'outChange') {
+      const msg = r.action === 'outChange' ? '퇴근 시각을 ' + esc(r.outAt) + '로 바꿨습니다'
+        : r.inMissing ? '오늘 출근 기록이 없습니다.<br>관리자에게 출근 시각을 알려 주세요.'
+        : r.earlyMin > 0 ? '퇴근 예정 ' + esc(r.outPlan) + '보다 ' + r.earlyMin + '분 일찍 퇴근' : '수고하셨습니다';
+      showResult('out', nm + '<div class="sub">퇴근 ' + esc(r.outAt) + '</div><div class="msg">' + msg + '</div>', 3500);
+      beep(true);
+    } else if (r.action === 'ignoreIn') {
+      showResult('info', nm + '<div class="sub">이미 출근했습니다 (' + esc(r.inAt) + ')</div><div class="msg">퇴근할 때 다시 찍어 주세요.</div>', 3000);
+      beep(true);
+    } else if (r.action === 'ignoreOut') {
+      showResult('info', nm + '<div class="sub">이미 퇴근했습니다 (' + esc(r.outAt) + ')</div>', 3000);
+      beep(true);
+    } else {
+      showResult('ok', nm, 3000);
+      beep(true);
+    }
+  }
+
+  /** 출근 기록 없이 오후에 찍음 → [출근]/[퇴근] 선택. 10초 동안 안 고르면 서버 기본값(휴가 없는 날 17시 전 출근, 아니면 퇴근) */
+  function askChoice(r, dev) {
+    const def = r.defaultChoice === 'in' ? '출근' : '퇴근';
+    let left = 10, done = false;
+    const send = async choice => {
+      if (done) return;
+      done = true; clearInterval(timer);
+      showResult('wait', '<div class="big">기록 중…</div>', 0);
+      try { handleScanResult(await api('scan.confirm', Object.assign({ token: r.token, choice: choice }, creds()), 30000), dev); }
+      catch (e) { showResult('err', '<div class="big">기록하지 못했습니다</div><div class="msg">' + esc(e.message) + '</div>', 4000); beep(false); }
+    };
+    showResult('ask', '<div class="big">' + esc(r.name) + '</div><div class="msg">오늘 출근 기록이 없습니다.<br>지금 출근인가요, 퇴근인가요?</div>'
+      + '<div class="k-choices"><button class="c-in" data-ch="in">출근</button><button class="c-out" data-ch="out">퇴근</button></div>'
+      + '<div class="k-count" id="k-count"></div>', 0);
+    const count = () => { const el = $('k-count'); if (el) el.textContent = left + '초 뒤 자동으로 ' + def + '으로 기록'; };
+    count();
+    const timer = setInterval(() => { left--; count(); if (left <= 0) send(''); }, 1000);
+    $('k-result').querySelectorAll('[data-ch]').forEach(b => { b.onclick = ev => { ev.stopPropagation(); send(b.dataset.ch); }; });
+    beep(true);
+  }
+
+  /** 퇴근 예정보다 많이 이른 퇴근 → [퇴근 기록]을 눌러야 기록. 10초 동안 안 누르면 취소 */
+  function askEarly(r, dev) {
+    let left = 10, done = false;
+    const finish = () => { done = true; clearInterval(timer); };
+    showResult('ask', '<div class="big">' + esc(r.name) + '</div><div class="msg">퇴근 예정 ' + esc(r.outPlan) + '보다 ' + r.earlyMin + '분 이릅니다.<br>퇴근이 맞으면 [퇴근 기록]을 눌러 주세요.</div>'
+      + '<div class="k-choices"><button class="c-out" data-ch="out">퇴근 기록</button><button class="c-cancel" data-ch="cancel">취소</button></div>'
+      + '<div class="k-count" id="k-count"></div>', 0);
+    const count = () => { const el = $('k-count'); if (el) el.textContent = left + '초 뒤 취소'; };
+    count();
+    const timer = setInterval(() => {
+      left--; count();
+      if (left <= 0 && !done) { finish(); showResult('info', '<div class="big">취소했습니다</div><div class="msg">퇴근으로 기록하지 않았습니다.</div>', 2500); }
+    }, 1000);
+    $('k-result').querySelectorAll('[data-ch]').forEach(b => {
+      b.onclick = async ev => {
+        ev.stopPropagation();
+        if (done) return;
+        finish();
+        if (b.dataset.ch !== 'out') { showResult('info', '<div class="big">취소했습니다</div>', 2000); return; }
+        showResult('wait', '<div class="big">기록 중…</div>', 0);
+        try { handleScanResult(await api('scan.confirm', Object.assign({ token: r.token, choice: 'out' }, creds()), 30000), dev); }
+        catch (e) { showResult('err', '<div class="big">기록하지 못했습니다</div><div class="msg">' + esc(e.message) + '</div>', 4000); beep(false); }
+      };
+    });
+    beep(true);
   }
 
   let resultTimer = null;

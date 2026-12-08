@@ -69,7 +69,7 @@
     opts = opts || {};
     if (!day) return '';
     let h = '<div class="board-head"><div class="board-date">' + esc(dateKo(day.date, day.weekday)) + '</div>';
-    if (day.scanDay) h += '<div class="board-sub">' + esc(day.dayType) + ' · 체크 ' + esc(day.scanStart) + '~' + esc(day.scanEnd) + '</div>';
+    if (day.scanDay) h += '<div class="board-sub">' + esc(day.dayType) + ' · 출근 ' + esc(day.scanStart) + '~' + esc(day.scanEnd) + (day.outEnd ? ' · 퇴근 ~' + esc(day.outEnd) : '') + '</div>';
     h += '</div>';
     if (day.test) h += '<div class="notice warn">테스트 모드로 동작 중입니다 (출근설정의 TEST_DATE)</div>';
     if (!day.scanDay) return h + '<div class="empty">' + esc(day.reason || '오늘은 탄력근무 출근 체크가 없습니다.') + '</div>';
@@ -88,7 +88,8 @@
       if (p.leave) h += '<span class="note">' + esc(p.leave) + '</span>';
       if (p.leavePending) h += '<span class="note pend">' + esc(p.leavePending) + '</span>';
       if (p.kind === '수동') h += '<span class="tag">수동</span>';
-      if (opts.admin && p.scanAt) h += '<span class="note">스캔 ' + esc(String(p.scanAt).slice(11, 16)) + (p.memo ? ' · ' + esc(p.memo) : '') + '</span>';
+      if (p.out || p.outAt) h += '<span class="tag out">퇴근</span>';
+      if (opts.admin) h += adminInOut(p);
       h += '</div>';
       // 출근 기록이 있거나, 휴가(앞 반차 등)로 제외된 사람은 휴가 신청 때 고른 출근 시각 기준 인정 시각 표시
       const fromLeave = p.slotFrom === 'leave';
@@ -96,17 +97,30 @@
       h += '<span class="badge ' + s.cls + '">' + s.text + '</span>';
       if (opts.admin) {
         h += '<div class="row-actions">';
-        if (p.recordId) {
-          h += '<button class="btn sm" data-act="adjust" data-rec="' + esc(p.recordId) + '" data-emp="' + esc(p.empId) + '" data-name="' + esc(p.name) + '" data-slot="' + esc(p.slot) + '" data-off="' + esc(p.off) + '">시간 조정</button>';
-          h += '<button class="btn sm del" data-act="delete" data-rec="' + esc(p.recordId) + '" data-name="' + esc(p.name) + '">기록 삭제</button>';
-        } else {
-          h += '<button class="btn sm" data-act="manual" data-emp="' + esc(p.empId) + '" data-name="' + esc(p.name) + '">수동 입력</button>';
-        }
+        const who = ' data-emp="' + esc(p.empId) + '" data-name="' + esc(p.name) + '"';
+        if (p.recordId && p.inAt) h += '<button class="btn sm" data-act="adjust" data-rec="' + esc(p.recordId) + '"' + who + ' data-slot="' + esc(p.slot) + '" data-off="' + esc(p.off) + '">시간 조정</button>';
+        else if (!p.fullDay || p.recordId) h += '<button class="btn sm" data-act="manual"' + who + '>출근 입력</button>';
+        if (!p.fullDay || p.recordId) h += '<button class="btn sm" data-act="out"' + who + ' data-out="' + esc(p.outAt || p.outPlan || '') + '">퇴근 입력</button>';
+        if (p.recordId) h += '<button class="btn sm del" data-act="delete" data-rec="' + esc(p.recordId) + '" data-name="' + esc(p.name) + '">기록 삭제</button>';
         h += '</div>';
       }
       h += '</li>';
     });
     return h + '</ul>';
+  }
+
+  /** 관리자 화면 한 줄: 실제 출근·퇴근 시각과 지각·조퇴·연장·미체크 표시 */
+  function adminInOut(p) {
+    const flags = [];
+    if (p.lateMin > 0) flags.push('<span class="flag bad">지각 ' + p.lateMin + '분</span>');
+    else if (p.inAt && !p.slot) flags.push('<span class="flag bad">지각 · 인정 시각 입력 필요</span>');
+    if (p.inMissing) flags.push('<span class="flag bad">출근 미체크</span>');
+    if (p.earlyMin > 0) flags.push('<span class="flag bad">조퇴 ' + p.earlyMin + '분</span>');
+    if (p.overMin > 0) flags.push('<span class="flag">예정 이후 ' + p.overMin + '분</span>');
+    if (p.outMissing) flags.push('<span class="flag bad">퇴근 미체크 → 자동 ' + esc(p.outPlan) + '</span>');
+    if (!p.inAt && !p.outAt && !flags.length) return p.memo ? '<span class="note">' + esc(p.memo) + '</span>' : '';
+    const out = p.outAt ? esc(p.outAt) + (p.outKind === '수동' ? '(수동)' : '') : '-';
+    return '<span class="note">출근 ' + esc(p.inAt || '-') + (p.kind === '수동' ? '(수동)' : '') + ' · 퇴근 ' + out + (p.memo ? ' · ' + esc(p.memo) : '') + '</span>' + flags.join('');
   }
 
   function qrSvg(text, cell) {

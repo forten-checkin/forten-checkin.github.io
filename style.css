@@ -112,6 +112,9 @@ body > .notice { margin: 0; border-radius: 0; text-align: center; }
 .who .tag.me { background: var(--primary); color: #fff; }
 .who .note.pend { color: var(--leave); font-weight: 600; }
 .who .tag { font-size: 12px; font-weight: 700; background: var(--primary-soft); color: var(--primary-dark); padding: 1px 7px; border-radius: 6px; }
+.who .tag.out { background: var(--soft); color: var(--sub); border: 1px solid var(--line); }
+.who .flag { font-size: 12px; font-weight: 700; background: var(--soft); color: var(--sub); padding: 1px 7px; border-radius: 6px; }
+.who .flag.bad { background: var(--missing-bg); color: var(--missing); }
 .times { font-variant-numeric: tabular-nums; font-size: 18px; white-space: nowrap; letter-spacing: -.01em; }
 .times b { font-weight: 800; }
 .times .arrow { color: #94a0b2; margin: 0 6px; font-weight: 400; }
@@ -129,7 +132,7 @@ body > .notice { margin: 0; border-radius: 0; text-align: center; }
 .row-actions .btn.del, .row-actions .btn.del:hover { background: transparent; color: var(--missing); margin-left: auto; font-weight: 600; }
 .row-actions .btn.del:hover { text-decoration: underline; }
 @media (min-width: 720px) {
-  .board-list .row:has(.row-actions) { grid-template-columns: minmax(0, 1fr) auto 62px 178px; }
+  .board-list .row:has(.row-actions) { grid-template-columns: minmax(0, 1fr) auto 62px 262px; }
   .board-list .row-actions { grid-column: auto; margin: 0; justify-content: flex-end; }
 }
 .empty { padding: 28px 8px; text-align: center; color: var(--sub); font-size: 15px; }

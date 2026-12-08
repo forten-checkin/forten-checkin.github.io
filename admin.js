@@ -136,11 +136,13 @@
   $('d-load').onclick = loadDay;
   $('d-date').onchange = loadDay;
   $('d-add').onclick = () => openManual('');
+  $('d-add-out').onclick = () => openOut('', '', '');
 
   $('d-board').addEventListener('click', async e => {
     const b = e.target.closest('button[data-act]');
     if (!b) return;
     if (b.dataset.act === 'manual') openManual(b.dataset.emp);
+    if (b.dataset.act === 'out') openOut(b.dataset.emp, b.dataset.name, b.dataset.out);
     if (b.dataset.act === 'adjust') openManual(b.dataset.emp, { recordId: b.dataset.rec, slot: b.dataset.slot, off: b.dataset.off, name: b.dataset.name });
     if (b.dataset.act === 'delete') {
       const sent = curSend && curSend.sent;
@@ -195,6 +197,32 @@
       $('m-manual').hidden = true;
       toast(r.corrected ? '저장하고 팀룸에 정정 메시지를 보냈습니다.' : '저장했습니다.', 'ok');
       $('d-date').value = $('mn-date').value;
+      loadDay();
+    } catch (e) { toast(e.message, 'err'); }
+    finally { btn.disabled = false; }
+  };
+
+  /* ───── 퇴근 수동 입력 (퇴근 미체크·잘못 찍은 퇴근 고치기). 그날 기록이 없으면 퇴근만 있는 기록(출근 미체크) ───── */
+  function openOut(empId, name, out) {
+    const emps = dayEmployees.length ? dayEmployees : (overview ? overview.employees : []);
+    $('mo-emp').innerHTML = emps.map(e => '<option value="' + esc(e.empId) + '">' + esc(e.name) + '</option>').join('');
+    if (empId) $('mo-emp').value = empId;
+    $('mo-date').value = $('d-date').value || todayStr();
+    $('mo-title').textContent = (name ? name + '님 ' : '') + '퇴근 입력';
+    $('mo-time').value = out || '';
+    $('mo-memo').value = '';
+    $('m-out').hidden = false;
+  }
+  $('mo-cancel').onclick = () => { $('m-out').hidden = true; };
+  $('mo-save').onclick = async () => {
+    const btn = $('mo-save');
+    if (!$('mo-time').value) return toast('퇴근 시각을 입력해 주세요.', 'err');
+    btn.disabled = true;
+    try {
+      await call('admin.manual', { kind: 'out', date: $('mo-date').value, empId: $('mo-emp').value, out: $('mo-time').value, memo: $('mo-memo').value });
+      $('m-out').hidden = true;
+      toast('퇴근 시각을 저장했습니다.', 'ok');
+      $('d-date').value = $('mo-date').value;
       loadDay();
     } catch (e) { toast(e.message, 'err'); }
     finally { btn.disabled = false; }
@@ -333,18 +361,21 @@
     }
   }
 
-  // 구분별 색: QR(시험 포함) 초록, 수동 파랑, 휴가 주황, 미체크 빨강
-  const KIND_CLS = { QR: 'done', '테스트': 'done', '수동': 'manual', '휴가': 'leave', '미체크': 'missing' };
+  // 구분별 색: QR(시험 포함) 초록, 수동 파랑, 휴가 주황, 미체크·출근 미체크 빨강
+  const KIND_CLS = { QR: 'done', '테스트': 'done', '수동': 'manual', '휴가': 'leave', '미체크': 'missing', '출근 미체크': 'missing' };
+  const kindOf = x => x.kind || (x.outAt ? '출근 미체크' : '');
+  /** 퇴근 칸: 실제 퇴근, 없으면 지난 날은 '미체크 → 자동(퇴근 예정)' */
+  const outOf = x => x.outAt ? x.outAt + (x.outKind === '수동' ? '(수동)' : '') : (x.inAt && x.date < todayStr() ? '미체크 → ' + (x.off || '?') : '');
   function shownMonthRows() { const emp = $('m-emp').value; return emp ? monthRows.filter(x => x.empId === emp) : monthRows; }
   function renderMonth() {
     const el = $('m-table'), rows = shownMonthRows();
-    const n = k => rows.filter(x => KIND_CLS[x.kind] === k).length;
+    const n = k => rows.filter(x => KIND_CLS[kindOf(x)] === k).length;
     $('m-sum').hidden = !monthRows.length;
     $('m-sum').innerHTML = '<span class="c-done">출근(QR) <b>' + n('done') + '</b></span><span class="c-manual">수동 <b>' + n('manual') + '</b></span>'
       + '<span class="c-leave">휴가 <b>' + n('leave') + '</b></span><span class="c-missing">미체크 <b>' + n('missing') + '</b></span>';
     if (!rows.length) { el.innerHTML = '<div class="empty">기록이 없습니다.</div>'; return; }
-    el.innerHTML = '<table class="grid"><thead><tr><th>날짜</th><th>이름</th><th>인정 출근</th><th>퇴근 예정</th><th>스캔 시각</th><th>구분</th><th>메모</th></tr></thead><tbody>'
-      + rows.map(x => '<tr><td>' + esc(x.date) + '</td><td>' + esc(x.name) + '</td><td><b>' + esc(x.slot) + '</b></td><td>' + esc(x.off) + '</td><td>' + esc(String(x.scanAt).slice(11, 16)) + '</td><td><span class="badge ' + (KIND_CLS[x.kind] || 'pending') + '">' + esc(x.kind) + '</span></td><td>' + esc(x.memo) + '</td></tr>').join('')
+    el.innerHTML = '<table class="grid"><thead><tr><th>날짜</th><th>이름</th><th>출근</th><th>퇴근</th><th>인정 출근</th><th>퇴근 예정</th><th>구분</th><th>메모</th></tr></thead><tbody>'
+      + rows.map(x => '<tr><td>' + esc(x.date) + '</td><td>' + esc(x.name) + '</td><td><b>' + esc(x.inAt || '') + '</b></td><td><b>' + esc(outOf(x)) + '</b></td><td>' + esc(x.slot) + '</td><td>' + esc(x.off) + '</td><td><span class="badge ' + (KIND_CLS[kindOf(x)] || 'pending') + '">' + esc(kindOf(x)) + '</span></td><td>' + esc(x.memo) + '</td></tr>').join('')
       + '</tbody></table>';
   }
   $('m-load').onclick = loadMonth;
@@ -356,12 +387,12 @@
     const rows = shownMonthRows(), who = $('m-emp').value ? '_' + rows[0].name : '';
     // 엑셀에서 =,+,-,@ 로 시작하는 값이 수식으로 실행되지 않도록 앞에 ' 를 붙임
     const q = v => { let t = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
-    const lines = [['날짜', '이름', '직원ID', '인정출근', '퇴근예정', '스캔시각', '구분', '메모'].map(q).join(',')]
-      .concat(rows.map(x => [x.date, x.name, x.empId, x.slot, x.off, x.scanAt, x.kind, x.memo].map(q).join(',')));
+    const lines = [['날짜', '이름', '직원ID', '출근', '퇴근', '퇴근구분', '인정출근', '퇴근예정', '스캔시각', '구분', '메모'].map(q).join(',')]
+      .concat(rows.map(x => [x.date, x.name, x.empId, x.inAt || '', outOf(x), x.outKind || '', x.slot, x.off, x.scanAt, kindOf(x), x.memo].map(q).join(',')));
     const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = '출근기록_' + $('m-ym').value + who + '.csv';
+    a.download = '출퇴근기록_' + $('m-ym').value + who + '.csv';
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
