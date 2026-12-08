@@ -16,6 +16,7 @@
   let overview = null;
   let dayEmployees = [];
   let monthRows = [], monthIssues = [];
+  let report = null; // 월 근무기록보고서(보기 '보고서')
   let regTimer = null;
   let curSend = null;     // 일별 현황의 팀룸 발송 상태
   let editing = null;     // 시간 조정 중인 기록
@@ -376,6 +377,7 @@
       const people = monthRows.slice().sort((a, b) => rank(a.empId) - rank(b.empId)).filter(x => !seen[x.empId] && (seen[x.empId] = true));
       sel.innerHTML = '<option value="">전체 직원</option>' + people.map(x => '<option value="' + esc(x.empId) + '">' + esc(x.name) + '</option>').join('');
       sel.value = people.some(x => x.empId === keep) ? keep : '';
+      report = null; // 달을 바꾸면 보고서도 다시
       renderMonth();
     } catch (e) {
       $('m-sum').hidden = true;
@@ -405,6 +407,7 @@
   }
   function renderMonth() {
     if ($('m-view').value === 'issues') return renderIssues();
+    if ($('m-view').value === 'report') return report && report.ym === $('m-ym').value ? renderReport() : loadReport();
     const el = $('m-table'), rows = shownMonthRows();
     const n = k => rows.filter(x => KIND_CLS[kindOf(x)] === k).length;
     $('m-sum').hidden = !monthRows.length;
@@ -420,7 +423,87 @@
   $('m-emp').onchange = renderMonth;
   $('m-view').onchange = renderMonth;
 
+  /* ───── 월 근무기록보고서: 미리보기·확정·해제 (docs/2단계-설계.md) ───── */
+  async function loadReport() {
+    const el = $('m-table');
+    $('m-sum').hidden = true;
+    el.innerHTML = '<div class="empty">보고서 만드는 중…</div>';
+    try {
+      report = await call('admin.report', { ym: $('m-ym').value });
+      renderReport();
+    } catch (e) { el.innerHTML = '<div class="notice err">' + esc(e.message) + '</div>'; }
+  }
+  function renderReport() {
+    const r = report, st = r.state || {}, el = $('m-table');
+    $('m-sum').hidden = true;
+    let head = '<div class="rep-status' + (st.locked ? ' locked' : '') + '">';
+    if (st.locked) {
+      head += '<span><b>확정됨</b> ' + esc(st.at) + '</span><a class="btn sm" href="' + esc(st.url) + '" target="_blank" rel="noopener">' + esc(st.fileName) + ' 열기</a>'
+        + '<button class="btn sm ghost" id="rep-unlock">확정 해제</button>';
+    } else {
+      head += '<span><b>확정 전</b> · 빈칸(고칠 것) <b class="' + (r.needFix ? 'bad' : '') + '">' + r.needFix + '</b>건 · 자동 기록(' + esc(r.mark) + ') ' + r.auto + '건</span>'
+        + (r.canConfirm ? '<button class="btn sm" id="rep-confirm">확정하고 보고서 파일 만들기</button>' : '<span class="muted">달이 끝난 뒤 확정할 수 있습니다</span>');
+    }
+    head += '</div>';
+    if (r.changed) head += '<div class="notice warn">확정한 뒤 기록이나 휴가가 바뀌어 확정본과 지금 미리보기가 다릅니다. 고쳐야 하면 확정 해제 후 다시 확정해 주세요.</div>';
+    if ((st.history || []).length) {
+      head += '<details class="rep-history"><summary>확정 이력 ' + st.history.length + '건</summary><ul>' + st.history.map(h => '<li>' + esc(h.at) + ' ' + esc(h.state)
+        + (h.url ? ' · <a href="' + esc(h.url) + '" target="_blank" rel="noopener">' + esc(h.name) + '</a>' : '') + (h.reason ? ' · 사유: ' + esc(h.reason) : '') + '</li>').join('') + '</ul></details>';
+    }
+    const emp = $('m-emp').value;
+    const people = emp ? r.people.filter(p => p.empId === emp) : r.people;
+    const off = d => d.holiday || d.weekday === '토' || d.weekday === '일';
+    const dayHead = r.days.map((d, i) => '<th class="' + (off(d) ? 'off' : '') + '">' + (i + 1) + '<small>' + esc(d.weekday) + '</small></th>').join('');
+    const cellHtml = (c, i) => {
+      const d = r.days[i];
+      const cls = [off(d) ? 'off' : '', c.auto ? 'auto' : '', c.miss ? 'miss' : '', c.leave ? 'leave' : '', d.future ? 'future' : ''].filter(Boolean).join(' ');
+      const tip = c.miss ? '기록 없음 — 눌러서 그날 일별 현황에서 입력' : c.auto ? '체크하지 않아 예정 시각으로 자동 기록' : '';
+      return '<td class="' + cls + '" data-date="' + d.date + '"' + (tip ? ' title="' + tip + '"' : '') + '>' + c.lines.map(esc).join('<br>') + '</td>';
+    };
+    const blocks = people.map(p => '<div class="rep-person"><div class="rep-who">사용자번호 ' + (p.no === 999 ? '-' : p.no) + ' · <b>' + esc(p.name) + '</b> · ' + esc(r.dept) + '</div>'
+      + '<div class="table-scroll"><table class="rep-grid"><thead><tr>' + dayHead + '</tr></thead><tbody><tr>' + p.cells.map(cellHtml).join('') + '</tr></tbody></table></div></div>').join('');
+    el.innerHTML = '<div class="rep-title">' + esc(r.title) + '<small>근무기간 ' + esc(r.period) + '</small></div>' + head + (blocks || '<div class="empty">재직자가 없습니다.</div>')
+      + '<p class="muted rep-note">' + esc(r.mark) + ' 체크하지 않아 인정 출근·퇴근 예정 시각으로 자동 기록 · <span class="rep-key miss"></span> 기록 없음(누르면 그날 일별 현황) · 확정하면 같은 양식의 구글 시트 파일을 만들어 드라이브 "포텐 출근체크 보고서" 폴더에 둡니다. 파일에서 [파일 → 다운로드]로 엑셀·PDF를 받아 제출하세요.</p>';
+    const cf = $('rep-confirm'); if (cf) cf.onclick = () => confirmReport(false);
+    const ul = $('rep-unlock'); if (ul) ul.onclick = unlockReport;
+  }
+  // 칸을 누르면 그날 일별 현황으로
+  $('m-table').addEventListener('click', e => {
+    const td = e.target.closest('.rep-grid td[data-date]');
+    if (!td || td.classList.contains('future')) return;
+    $('d-date').value = td.dataset.date;
+    document.querySelector('.tabs button[data-tab="day"]').click();
+    loadDay();
+  });
+  async function confirmReport(force) {
+    const ym = $('m-ym').value;
+    if (!force && !confirm(ym + ' 근무기록보고서를 확정할까요?\n확정하면 그달 기록은 확정을 해제하기 전까지 고칠 수 없습니다.')) return;
+    const btn = $('rep-confirm');
+    if (btn) { btn.disabled = true; btn.textContent = '보고서 파일 만드는 중…'; }
+    try {
+      const r = await call('admin.reportConfirm', { ym: ym, force: !!force });
+      if (r.needForce) {
+        if (btn) { btn.disabled = false; btn.textContent = '확정하고 보고서 파일 만들기'; }
+        if (confirm('아직 빈칸(기록 없음)이 ' + r.needFix + '건 있습니다. 빈칸 그대로 확정할까요?\n(취소하면 빈칸 칸을 눌러 먼저 입력할 수 있습니다)')) return confirmReport(true);
+        return;
+      }
+      toast('확정했습니다: ' + r.name + (r.inFolder ? '' : ' (드라이브 권한 승인 전이라 내 드라이브 맨 위에 만들었습니다)'), 'ok');
+      loadReport();
+    } catch (e) { toast(e.message, 'err'); loadReport(); }
+  }
+  async function unlockReport() {
+    const reason = prompt('확정 해제 사유를 적어 주세요. (예: 1/5 퇴근 시각 정정)');
+    if (reason === null) return;
+    if (!reason.trim()) return toast('사유를 적어야 해제할 수 있습니다.', 'err');
+    try {
+      await call('admin.reportUnlock', { ym: $('m-ym').value, reason: reason.trim() });
+      toast('확정을 해제했습니다. 고친 뒤 다시 확정해 주세요.', 'ok');
+      loadReport();
+    } catch (e) { toast(e.message, 'err'); }
+  }
+
   $('m-csv').onclick = () => {
+    if ($('m-view').value === 'report') return toast('보고서는 [확정] 뒤 만들어지는 구글 시트 파일에서 엑셀·PDF로 내려받습니다.', 'err');
     if (!monthRows.length && !monthIssues.length) return toast('먼저 조회해 주세요.', 'err');
     // 엑셀에서 =,+,-,@ 로 시작하는 값이 수식으로 실행되지 않도록 앞에 ' 를 붙임
     const q = v => { let t = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
