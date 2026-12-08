@@ -46,6 +46,39 @@
 
   $('ios-skip').onclick = () => { $('reg-form').hidden = false; $('ios-guide').hidden = true; };
 
+  /* ───── 안드로이드: 홈 화면 아이콘 만들기 안내 ─────
+   * 등록한 그 브라우저에서 아이콘을 만들어야 등록 정보가 이어짐(크롬·삼성 인터넷은 저장 공간이 따로)
+   * 크롬은 '설치' 창을 바로 띄울 수 있으면 버튼으로, 아니면 메뉴 순서 안내 */
+  const isAndroid = /Android/i.test(navigator.userAgent);
+  const isSamsung = /SamsungBrowser/i.test(navigator.userAgent);
+  const INSTALL_HIDE = 'potenInstallHide.v1';
+  let installEvt = null;
+  function showInstall() {
+    const el = $('install-guide');
+    let hide = false;
+    try { hide = !!localStorage.getItem(INSTALL_HIDE); } catch (e) { /* 무시 */ }
+    if (!cred || !isAndroid || standalone || hide) { el.hidden = true; return; }
+    $('install-steps').innerHTML = isSamsung
+      ? '<li>화면 아래 <b>≡</b>(줄 3개)를 누릅니다</li><li><b>현재 페이지 추가</b> → <b>홈 화면</b>을 누릅니다</li><li><b>추가</b>를 누르면 홈 화면에 <b>포텐 출근</b> 아이콘이 생깁니다</li>'
+      : '<li>크롬 오른쪽 위 <b>⋮</b>(점 3개)를 누릅니다</li><li><b>홈 화면에 추가</b>(또는 <b>앱 설치</b>)를 누릅니다</li><li><b>설치</b> 또는 <b>추가</b>를 누르면 홈 화면에 <b>포텐 출근</b> 아이콘이 생깁니다</li>';
+    $('install-btn').hidden = $('install-or').hidden = !installEvt;
+    el.hidden = false;
+  }
+  function closeInstall() {
+    try { localStorage.setItem(INSTALL_HIDE, '1'); } catch (e) { /* 무시 */ }
+    $('install-guide').hidden = true;
+  }
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (cred) showInstall(); });
+  window.addEventListener('appinstalled', () => { closeInstall(); toast('홈 화면에 추가했습니다. 다음부터 포텐 출근 아이콘으로 여세요.', 'ok'); });
+  $('install-btn').onclick = async () => {
+    if (!installEvt) return;
+    installEvt.prompt();
+    try { const c = await installEvt.userChoice; if (c && c.outcome === 'accepted') closeInstall(); } catch (e) { /* 무시 */ }
+    installEvt = null;
+    if (!$('install-guide').hidden) showInstall();
+  };
+  $('install-done').onclick = closeInstall;
+
   $('reg-btn').onclick = async () => {
     const code = $('reg-code').value.trim().toUpperCase();
     if (code.length !== 6) return toast('6자리 등록 코드를 입력해 주세요.', 'err');
@@ -75,6 +108,7 @@
     $('v-main').hidden = false;
     $('whoami').textContent = cred.name + '님';
     $('devinfo').textContent = '등록 기기 ' + cred.deviceId;
+    showInstall();
     // 서버 응답(2~5초)을 기다리지 않고 바로 그림: 오늘 받은 응답이 있으면 그것으로, 없으면 체크 시간 안에는 QR부터
     // (QR은 휴대폰에 저장된 키로 만들고, 출근 여부는 공기계가 서버에서 확인)
     try {

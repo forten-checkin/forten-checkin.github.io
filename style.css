@@ -70,6 +70,8 @@ body > .notice { margin: 0; border-radius: 0; text-align: center; }
 .hero .state-big { font-size: 26px; font-weight: 800; letter-spacing: -.03em; line-height: 1.3; }
 .hero .state-msg { font-size: 16px; line-height: 1.55; margin: 6px 0 0; opacity: .92; }
 .hero .state-tip { font-size: 14px; margin: 4px 0 0; opacity: .8; }
+.install-card { border: 2px solid var(--primary-soft); }
+.install-card .btn.block { margin-bottom: 10px; }
 .hero .notice { text-align: left; }
 .hero.qr { background: var(--primary); color: #fff; }
 .hero.done { background: var(--done); color: #fff; }
