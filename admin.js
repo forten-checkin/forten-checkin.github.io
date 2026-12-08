@@ -408,6 +408,7 @@
   function renderMonth() {
     if ($('m-view').value === 'issues') return renderIssues();
     if ($('m-view').value === 'report') return report && report.ym === $('m-ym').value ? renderReport() : loadReport();
+    if ($('m-view').value === 'fixes') return loadFixes();
     const el = $('m-table'), rows = shownMonthRows();
     const n = k => rows.filter(x => KIND_CLS[kindOf(x)] === k).length;
     $('m-sum').hidden = !monthRows.length;
@@ -445,6 +446,11 @@
         + (r.canConfirm ? '<button class="btn sm" id="rep-confirm">확정하고 보고서 파일 만들기</button>' : '<span class="muted">달이 끝난 뒤 확정할 수 있습니다</span>');
     }
     head += '</div>';
+    const rv = r.review || {};
+    head += '<div class="rep-review">직원 확인 <b>' + (rv.confirmed || 0) + '/' + r.people.length + '</b>명' + ((rv.unconfirmed || []).length ? ' · 미확인: ' + rv.unconfirmed.map(esc).join(', ') : '')
+      + ' · 처리 안 한 정정 요청 <b class="' + (rv.pending ? 'bad' : '') + '">' + (rv.pending || 0) + '</b>건' + (rv.pending ? ' <button class="linkbtn" id="rep-go-fixes">정정 요청 보기</button>' : '')
+      + (rv.deadline ? ' · 확인 마감 ' + esc(rv.deadline.slice(5).replace('-', '/')) : '')
+      + (st.original ? ' · <a href="' + esc(st.original.url) + '" target="_blank" rel="noopener">원본 파일</a>' : '') + '</div>';
     if (r.changed) head += '<div class="notice warn">확정한 뒤 기록이나 휴가가 바뀌어 확정본과 지금 미리보기가 다릅니다. 고쳐야 하면 확정 해제 후 다시 확정해 주세요.</div>';
     if ((st.history || []).length) {
       head += '<details class="rep-history"><summary>확정 이력 ' + st.history.length + '건</summary><ul>' + st.history.map(h => '<li>' + esc(h.at) + ' ' + esc(h.state)
@@ -465,8 +471,65 @@
     el.innerHTML = '<div class="rep-title">' + esc(r.title) + '<small>근무기간 ' + esc(r.period) + '</small></div>' + head + (blocks || '<div class="empty">재직자가 없습니다.</div>')
       + '<p class="muted rep-note">' + esc(r.mark) + ' 체크하지 않아 인정 출근·퇴근 예정 시각으로 자동 기록 · <span class="rep-key miss"></span> 기록 없음(누르면 그날 일별 현황) · 확정하면 같은 양식의 구글 시트 파일을 만들어 드라이브 "포텐 출근체크 보고서" 폴더에 둡니다. 파일에서 [파일 → 다운로드]로 엑셀·PDF를 받아 제출하세요.</p>';
     const cf = $('rep-confirm'); if (cf) cf.onclick = () => confirmReport(false);
+    const gf = $('rep-go-fixes'); if (gf) gf.onclick = () => { $('m-view').value = 'fixes'; renderMonth(); };
     const ul = $('rep-unlock'); if (ul) ul.onclick = unlockReport;
   }
+  /* ───── 정정 요청(직원 요청 승인·반려, 관리자 수정 기록)·직원 확인 현황 ───── */
+  let fixesData = null;
+  async function loadFixes() {
+    const el = $('m-table');
+    $('m-sum').hidden = true;
+    el.innerHTML = '<div class="empty">불러오는 중…</div>';
+    try { fixesData = await call('admin.fixes', { ym: $('m-ym').value }); renderFixes(); }
+    catch (e) { el.innerHTML = '<div class="notice err">' + esc(e.message) + '</div>'; }
+  }
+  const FIX_CLS = { '대기': 'pending', '승인': 'done', '반려': 'missing', '관리자 수정': 'manual' };
+  function renderFixes() {
+    const r = fixesData, el = $('m-table');
+    const emp = $('m-emp').value;
+    const list = r.fixes.filter(x => !emp || x.empId === emp).sort((a, b) => (a.state === '대기' ? 0 : 1) - (b.state === '대기' ? 0 : 1) || a.date.localeCompare(b.date));
+    const ok = r.people.filter(p => p.confirmedAt);
+    let h = '<div class="rep-status"><span>직원 확인 <b>' + ok.length + '/' + r.people.length + '</b>명 · 처리할 요청 <b class="' + (r.pending ? 'bad' : '') + '">' + r.pending + '</b>건 · 확인 마감 ' + esc(r.deadline) + (r.locked ? ' · <b>확정된 달</b>(처리하려면 보고서에서 확정 해제)' : '') + '</span></div>'
+      + '<div class="fix-people">' + r.people.map(p => '<span class="' + (p.confirmedAt ? 'ok' : '') + '" title="' + esc(p.confirmedAt ? '확인 ' + p.confirmedAt : '아직 확인 안 함') + '">' + (p.confirmedAt ? '✓ ' : '') + esc(p.name) + '</span>').join('') + '</div>';
+    if (!list.length) { el.innerHTML = h + '<div class="empty">정정 요청이 없습니다.</div>'; return; }
+    h += '<div class="fix-list">' + list.map(x => {
+      const d = x.date.slice(5).replace('-', '/');
+      const pair = (a, b) => (a ? '<span class="from">' + esc(a) + '</span>' : '<span class="none">없음</span>') + ' → <b>' + esc(b) + '</b>';
+      const what = [x.toIn ? '출근 ' + pair(x.fromIn, x.toIn) : '', x.toOut ? '퇴근 ' + pair(x.fromOut, x.toOut) : ''].filter(Boolean).join('<br>');
+      const act = x.state === '대기' && !r.locked
+        ? '<div class="fix-act"><input type="time" data-in="' + esc(x.id) + '" value="' + esc(x.toIn) + '"' + (x.toIn ? '' : ' disabled title="출근은 요청하지 않음"') + '>'
+          + '<input type="time" data-out="' + esc(x.id) + '" value="' + esc(x.toOut) + '"' + (x.toOut ? '' : ' disabled title="퇴근은 요청하지 않음"') + '>'
+          + '<button class="btn sm" data-approve="' + esc(x.id) + '">승인</button><button class="btn sm ghost" data-reject="' + esc(x.id) + '">반려</button></div>'
+        : '<div class="fix-done">' + esc(x.doneAt ? x.doneAt.slice(5, 16) : '') + (x.memo ? ' · ' + esc(x.memo) : '') + (x.state === '승인' && (x.finalIn !== x.toIn || x.finalOut !== x.toOut) ? ' · 반영 ' + esc([x.finalIn, x.finalOut].filter(Boolean).join('/')) : '') + '</div>';
+      return '<div class="fix-item"><div class="fix-head"><b>' + esc(x.name) + '</b> ' + d + ' <span class="badge ' + (FIX_CLS[x.state] || '') + '">' + esc(x.state) + '</span></div>'
+        + '<div class="fix-what">' + what + '</div><div class="fix-reason">' + esc(x.reason || '') + '</div>' + act + '</div>';
+    }).join('') + '</div><p class="muted rep-note">시각을 고친 뒤 [승인]하면 고친 시각으로 반영됩니다. 승인·관리자 수정은 최종본의 \'정정 내역\' 시트에 남습니다.</p>';
+    el.innerHTML = h;
+  }
+  $('m-table').addEventListener('click', async e => {
+    const ap = e.target.closest('[data-approve]'), rj = e.target.closest('[data-reject]');
+    if (!ap && !rj) return;
+    const id = (ap || rj).dataset.approve || (ap || rj).dataset.reject;
+    try {
+      if (ap) {
+        const iv = document.querySelector('[data-in="' + id + '"]'), ov = document.querySelector('[data-out="' + id + '"]');
+        const p = { id: id, decision: 'approve' };
+        if (iv && !iv.disabled) p.in = iv.value;
+        if (ov && !ov.disabled) p.out = ov.value;
+        await call('admin.fixDecide', p);
+        toast('승인하고 기록에 반영했습니다.', 'ok');
+      } else {
+        const memo = prompt('반려 사유를 적어 주세요. (직원 앱에 보입니다)');
+        if (memo === null) return;
+        if (!memo.trim()) return toast('반려 사유를 적어야 합니다.', 'err');
+        await call('admin.fixDecide', { id: id, decision: 'reject', memo: memo.trim() });
+        toast('반려했습니다.', 'ok');
+      }
+      report = null;
+      loadFixes();
+    } catch (err) { toast(err.message, 'err'); }
+  });
+
   // 칸을 누르면 그날 일별 현황으로
   $('m-table').addEventListener('click', e => {
     const td = e.target.closest('.rep-grid td[data-date]');
@@ -484,7 +547,9 @@
       const r = await call('admin.reportConfirm', { ym: ym, force: !!force });
       if (r.needForce) {
         if (btn) { btn.disabled = false; btn.textContent = '확정하고 보고서 파일 만들기'; }
-        if (confirm('아직 빈칸(기록 없음)이 ' + r.needFix + '건 있습니다. 빈칸 그대로 확정할까요?\n(취소하면 빈칸 칸을 눌러 먼저 입력할 수 있습니다)')) return confirmReport(true);
+        const why = [r.needFix ? '빈칸(기록 없음) ' + r.needFix + '건' : '', r.pending ? '처리 안 한 정정 요청 ' + r.pending + '건' : '',
+          (r.unconfirmed || []).length ? '이상 없음 확인 안 한 직원 ' + r.unconfirmed.length + '명(' + r.unconfirmed.join(', ') + ')' : ''].filter(Boolean);
+        if (confirm('아직 남은 것이 있습니다.\n- ' + why.join('\n- ') + '\n\n그대로 확정할까요? (취소하면 먼저 정리할 수 있습니다)')) return confirmReport(true);
         return;
       }
       toast('확정했습니다: ' + r.name + (r.inFolder ? '' : ' (드라이브 권한 승인 전이라 내 드라이브 맨 위에 만들었습니다)'), 'ok');
@@ -504,6 +569,7 @@
 
   $('m-csv').onclick = () => {
     if ($('m-view').value === 'report') return toast('보고서는 [확정] 뒤 만들어지는 구글 시트 파일에서 엑셀·PDF로 내려받습니다.', 'err');
+    if ($('m-view').value === 'fixes') return toast('정정 내역은 최종 확정 때 보고서 파일의 \'정정 내역\' 시트로 만들어집니다.', 'err');
     if (!monthRows.length && !monthIssues.length) return toast('먼저 조회해 주세요.', 'err');
     // 엑셀에서 =,+,-,@ 로 시작하는 값이 수식으로 실행되지 않도록 앞에 ' 를 붙임
     const q = v => { let t = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };

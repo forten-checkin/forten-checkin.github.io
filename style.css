@@ -132,6 +132,32 @@ body > .notice { margin: 0; border-radius: 0; text-align: center; }
 .mm-list .flag.bad { background: var(--missing-bg); color: var(--missing); }
 .mm-list .flag.leave { background: var(--leave-bg); color: var(--leave); }
 .mm-note { margin: 8px 0 0; font-size: 13px; }
+/* 근무기록 확인·정정 요청 */
+.review-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; margin: 0 0 12px; padding: 14px 16px; border: 0; border-radius: 14px; background: #eef3ff; color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
+.review-banner span { display: flex; flex-direction: column; gap: 2px; }
+.review-banner b { font-size: 16px; }
+.review-banner small { font-size: 13px; color: var(--sub); }
+.review-banner em { font-style: normal; font-weight: 700; color: var(--primary); white-space: nowrap; }
+.mm-review { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 12px; background: #eef3ff; margin-bottom: 10px; font-size: 14px; }
+.mm-review div { display: flex; flex-direction: column; gap: 2px; }
+.mm-review small { display: block; font-size: 12px; color: var(--sub); font-weight: 400; }
+.mm-review.done { display: block; background: var(--done-bg); color: var(--done); font-weight: 700; }
+.mm-hint { font-size: 13px; margin: 0 0 8px; }
+.mm-list li.tap { cursor: pointer; }
+.mm-list li.tap:active { background: var(--soft); }
+.mm-list .mm-t i { font-style: normal; color: var(--sub); float: right; padding-right: 4px; }
+.mm-list .flag.wait { background: #eef3ff; color: var(--primary); }
+.mm-list .flag.ok { background: var(--done-bg); color: var(--done); }
+.fix-card h2 { margin-bottom: 8px; }
+.fx-now { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 10px 12px; border-radius: 10px; background: var(--soft); margin-bottom: 12px; font-size: 14px; }
+.fx-now span { width: 100%; font-size: 12px; color: var(--sub); }
+.fx-times { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fx-reasons { grid-template-columns: repeat(2, 1fr) !important; }
+.fx-reasons button { font-size: 14px; }
+.fx-help { font-size: 12px; margin: 4px 0 12px; }
+.fx-btns { display: flex; gap: 8px; }
+.fx-btns .btn:first-child { flex: 1; }
+.fx-btns .btn:last-child { flex: 2; }
 .times { font-variant-numeric: tabular-nums; font-size: 18px; white-space: nowrap; letter-spacing: -.01em; }
 .times b { font-weight: 800; }
 .times .arrow { color: #94a0b2; margin: 0 6px; font-weight: 400; }
@@ -195,6 +221,22 @@ table.grid .badge { display: inline-block; padding: 3px 10px; }
 .rep-grid td.miss { box-shadow: inset 0 0 0 2px var(--missing); }
 .rep-grid td.future { cursor: default; }
 .rep-note { font-size: 12px; margin: 6px 2px 0; }
+.rep-review { font-size: 13px; color: var(--sub); margin: -4px 2px 10px; }
+.rep-review b { color: var(--ink); }
+.rep-review .bad { color: var(--missing); }
+.fix-people { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 2px 12px; }
+.fix-people span { font-size: 13px; padding: 3px 10px; border-radius: 99px; background: var(--soft); color: var(--sub); }
+.fix-people span.ok { background: var(--done-bg); color: var(--done); font-weight: 700; }
+.fix-list { display: flex; flex-direction: column; gap: 8px; }
+.fix-item { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.fix-head { font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.fix-what { font-size: 15px; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+.fix-what .from { color: var(--sub); text-decoration: line-through; }
+.fix-what .none { color: var(--sub); }
+.fix-reason { font-size: 13px; color: var(--sub); }
+.fix-act { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+.fix-act input { min-height: 36px; padding: 4px 8px; border: 1.5px solid var(--line); border-radius: 8px; font-size: 14px; }
+.fix-done { font-size: 12px; color: var(--sub); margin-top: 6px; }
 .rep-key { display: inline-block; width: 12px; height: 12px; vertical-align: -2px; box-shadow: inset 0 0 0 2px var(--missing); }
 .dev-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 0; border-top: 1px solid var(--line); }
 .dev-row:first-child { border-top: 0; }

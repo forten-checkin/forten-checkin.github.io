@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="style.css?v=2612081754">
+<link rel="stylesheet" href="style.css?v=2612081835">
 <title>포텐 출근</title>
 </head>
 <body>
@@ -70,9 +70,28 @@
   </section>
 </div>
 
-<script src="config.js?v=2612081754"></script>
-<script src="vendor/qrcode.js?v=2612081754"></script>
-<script src="common.js?v=2612081754"></script>
-<script src="app.js?v=2612081754"></script>
+<!-- 정정 요청(내 출퇴근 기록에서 날짜를 누르면) -->
+<div class="modal" id="m-fix" hidden>
+  <div class="card fix-card">
+    <h2 id="fx-title">정정 요청</h2>
+    <div class="fx-now" id="fx-now"></div>
+    <div class="fx-times">
+      <label class="field"><span>출근</span><input type="time" id="fx-in"></label>
+      <label class="field"><span>퇴근</span><input type="time" id="fx-out"></label>
+    </div>
+    <div class="field"><span>사유</span>
+      <div class="reason-picks fx-reasons" id="fx-reasons"></div>
+      <input id="fx-memo" placeholder="사유를 간단히 적어 주세요" maxlength="80" hidden>
+    </div>
+    <div id="fx-pending"></div>
+    <p class="muted fx-help">고칠 시각만 바꾸면 됩니다. 반차·시차 같은 휴가는 휴가시스템에서 신청해 주세요.</p>
+    <div class="fx-btns"><button class="btn ghost" id="fx-close">닫기</button><button class="btn" id="fx-send">요청 보내기</button></div>
+  </div>
+</div>
+
+<script src="config.js?v=2612081835"></script>
+<script src="vendor/qrcode.js?v=2612081835"></script>
+<script src="common.js?v=2612081835"></script>
+<script src="app.js?v=2612081835"></script>
 </body>
 </html>
