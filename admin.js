@@ -28,7 +28,7 @@
   async function login(k) {
     key = k;
     try {
-      overview = await call('admin.overview');
+      overview = await call('admin.overview', { withDay: true }); // 오늘 일별 현황도 같이 받아 왕복 한 번 줄임
       role = overview.role || 'admin';
       applyRole();
       store.save(key, remember && role === 'admin');
@@ -37,7 +37,7 @@
       $('logout').hidden = false;
       $('d-date').value = overview.today;
       $('m-ym').value = overview.today.slice(0, 7);
-      loadDay();
+      if (overview.dayData) renderDay(overview.dayData); else loadDay();
       if (role === 'admin') { renderDevices(); renderAway(overview.away); renderWebhook(overview); }
     } catch (e) {
       store.clear();
@@ -75,16 +75,18 @@
     const el = $('d-board');
     el.innerHTML = '<div class="empty">불러오는 중…</div>';
     try {
-      const r = await call('admin.day', { date: $('d-date').value });
-      dayEmployees = r.employees;
-      curSend = r.send;
-      renderSend(r.send);
-      const issues = (r.issues || []).length
-        ? '<div class="notice warn">휴가시스템 시트 확인 필요 — 휴가 판정이 틀릴 수 있습니다: ' + r.issues.map(esc).join(', ') + '</div>' : '';
-      el.innerHTML = issues + boardHtml(r.day, { admin: true }) + '<div class="updated">' + Clock.hm() + ' 기준</div>';
+      renderDay(await call('admin.day', { date: $('d-date').value }));
     } catch (e) {
       el.innerHTML = '<div class="notice err">' + esc(e.message) + '</div>';
     }
+  }
+  function renderDay(r) {
+    dayEmployees = r.employees;
+    curSend = r.send;
+    renderSend(r.send);
+    const issues = (r.issues || []).length
+      ? '<div class="notice warn">휴가시스템 시트 확인 필요 — 휴가 판정이 틀릴 수 있습니다: ' + r.issues.map(esc).join(', ') + '</div>' : '';
+    $('d-board').innerHTML = issues + boardHtml(r.day, { admin: true }) + '<div class="updated">' + Clock.hm() + ' 기준</div>';
   }
 
   /* ───── 팀룸 발송 패널 ───── */
