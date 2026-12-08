@@ -153,7 +153,8 @@
   });
 
   /* ───── 수동 입력 ───── */
-  const PICKS = ['08:00', '08:30', '09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00'];
+  const PICKS = ['08:00', '08:30', '09:00', '09:30', '10:00']; // 그 밖의 시각은 인정 출근 칸에서 직접 선택
+  let reason = ''; // 수동입력 사유: 지각 | 현장출근 | 기타(직접 입력)
 
   function openManual(empId, rec) {
     editing = rec || null;
@@ -165,9 +166,10 @@
     $('mn-emp').disabled = !!editing;
     $('mn-title').textContent = editing ? editing.name + ' 인정시간 조정' : '출근 수동 입력';
     $('mn-help').textContent = editing ? '스캔 기록은 그대로 두고 인정 출근·퇴근 예정만 바꿉니다. 변경 내역은 메모에 남습니다.' : '같은 날 기존 기록이 있으면 이 입력으로 대체됩니다.';
-    $('mn-slot').value = editing ? editing.slot : '10:30';
+    $('mn-slot').value = editing ? editing.slot : ''; // 새 입력은 아무 시각도 골라 두지 않음
     $('mn-off').value = editing ? editing.off : ''; // 출근 시각을 바꾸면 비워져 +9시간으로 다시 계산
-    $('mn-memo').value = editing ? '' : '지각';
+    $('mn-reason-label').textContent = editing ? '조정 사유 (선택)' : '수동입력 사유';
+    setReason('');
     $('mn-notify-wrap').hidden = !(curSend && curSend.sent);
     $('mn-notify').checked = true;
     renderPicks();
@@ -185,15 +187,31 @@
     renderPicks();
   });
   $('mn-slot').addEventListener('input', () => { $('mn-off').value = ''; renderPicks(); });
+  function setReason(r) {
+    reason = r;
+    $('mn-reasons').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.r === r));
+    $('mn-memo').hidden = r !== '기타';
+    if (r !== '기타') $('mn-memo').value = '';
+    else setTimeout(() => $('mn-memo').focus(), 0);
+  }
+  $('mn-reasons').addEventListener('click', e => {
+    const b = e.target.closest('button[data-r]');
+    if (b) setReason(reason === b.dataset.r ? '' : b.dataset.r);
+  });
+  /** 저장할 메모: 지각·현장출근은 그대로, 기타는 적은 사유 */
+  const reasonMemo = () => reason === '기타' ? $('mn-memo').value.trim() : reason;
   $('mn-cancel').onclick = () => { $('m-manual').hidden = true; };
   $('mn-save').onclick = async () => {
     const btn = $('mn-save');
+    if (!$('mn-slot').value) return toast('인정 출근 시각을 골라 주세요.', 'err');
+    if (!editing && !reason) return toast('수동입력 사유를 골라 주세요.', 'err');
+    if (reason === '기타' && !$('mn-memo').value.trim()) { $('mn-memo').focus(); return toast('기타 사유를 적어 주세요.', 'err'); }
     btn.disabled = true;
     try {
       const notify = !$('mn-notify-wrap').hidden && $('mn-notify').checked;
       const r = editing
-        ? await call('admin.adjust', { recordId: editing.recordId, slot: $('mn-slot').value, off: $('mn-off').value, memo: $('mn-memo').value, notify: notify })
-        : await call('admin.manual', { date: $('mn-date').value, empId: $('mn-emp').value, slot: $('mn-slot').value, off: $('mn-off').value, memo: $('mn-memo').value, notify: notify });
+        ? await call('admin.adjust', { recordId: editing.recordId, slot: $('mn-slot').value, off: $('mn-off').value, memo: reasonMemo(), notify: notify })
+        : await call('admin.manual', { date: $('mn-date').value, empId: $('mn-emp').value, slot: $('mn-slot').value, off: $('mn-off').value, memo: reasonMemo(), notify: notify });
       $('m-manual').hidden = true;
       toast(r.corrected ? '저장하고 팀룸에 정정 메시지를 보냈습니다.' : '저장했습니다.', 'ok');
       $('d-date').value = $('mn-date').value;

@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="style.css?v=2612081420">
+<link rel="stylesheet" href="style.css?v=2612081432">
 <title>출근체크 관리자</title>
 </head>
 <body>
@@ -128,9 +128,12 @@
     <label class="field"><span>날짜</span><input type="date" id="mn-date"></label>
     <label class="field"><span>직원</span><select id="mn-emp"></select></label>
     <div class="slot-picks" id="mn-picks"></div>
-    <label class="field"><span>인정 출근</span><input type="time" id="mn-slot" step="1800" value="10:30"></label>
+    <label class="field"><span>인정 출근 (위에 없는 시각은 여기를 눌러 선택)</span><input type="time" id="mn-slot"></label>
     <label class="field"><span>퇴근 예정 (비우면 인정 출근 + 9시간)</span><input type="time" id="mn-off"></label>
-    <label class="field"><span>메모</span><input id="mn-memo" placeholder="예: 지각, 휴대폰 미지참"></label>
+    <div class="field"><span id="mn-reason-label">수동입력 사유</span>
+      <div class="reason-picks" id="mn-reasons"><button type="button" data-r="지각">지각</button><button type="button" data-r="현장출근">현장출근</button><button type="button" data-r="기타">기타</button></div>
+      <input id="mn-memo" placeholder="사유를 간단히 적어 주세요 (예: 휴대폰 미지참)" hidden>
+    </div>
     <p class="muted" id="mn-help">같은 날 기존 기록이 있으면 이 입력으로 대체됩니다.</p>
     <label class="check" id="mn-notify-wrap" hidden><input type="checkbox" id="mn-notify" checked> 이미 팀룸에 발송된 날이라 정정 메시지를 보냅니다</label>
     <div style="display:flex;gap:8px"><button class="btn ghost" id="mn-cancel" style="flex:1">취소</button><button class="btn" id="mn-save" style="flex:2">저장</button></div>
@@ -150,9 +153,9 @@
   </div>
 </div>
 
-<script src="config.js?v=2612081420"></script>
-<script src="vendor/qrcode.js?v=2612081420"></script>
-<script src="common.js?v=2612081420"></script>
-<script src="admin.js?v=2612081420"></script>
+<script src="config.js?v=2612081432"></script>
+<script src="vendor/qrcode.js?v=2612081432"></script>
+<script src="common.js?v=2612081432"></script>
+<script src="admin.js?v=2612081432"></script>
 </body>
 </html>

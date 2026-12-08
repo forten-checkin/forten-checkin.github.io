@@ -197,6 +197,9 @@ body.deputy [data-act="delete"] { display: none; }
 .slot-picks { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: -4px 0 14px; }
 .slot-picks button { border: 1.5px solid var(--line); background: #fff; border-radius: 10px; min-height: 40px; padding: 4px; font-weight: 700; font-size: 15px; cursor: pointer; font-variant-numeric: tabular-nums; }
 .slot-picks button.on { background: var(--primary); color: #fff; border-color: var(--primary); }
+.reason-picks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+.reason-picks button { border: 1.5px solid var(--line); background: #fff; border-radius: 10px; min-height: 40px; padding: 4px; font-weight: 700; font-size: 15px; cursor: pointer; }
+.reason-picks button.on { background: var(--primary); color: #fff; border-color: var(--primary); }
 
 .modal { position: fixed; inset: 0; background: rgba(15,23,42,.55); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
 .modal .card { width: 100%; max-width: 420px; margin: 0; max-height: 94vh; overflow: auto; }
