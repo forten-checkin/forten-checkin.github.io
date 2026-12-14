@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="style.css?v=2612141455">
+<link rel="stylesheet" href="style.css?v=2612141749">
 <title>내 근무기록 · 포텐 출근</title>
 </head>
 <body class="pc-record">
@@ -36,7 +36,7 @@
         <label class="field"><span>인증번호 6자리</span><input id="lg-code" class="code-input" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
         <label class="check"><input type="checkbox" id="lg-remember"> 이 PC에서 30일 동안 로그인 유지 (개인 PC에서만)</label>
         <button class="btn block" id="lg-verify">로그인</button>
-        <button class="linkbtn" id="lg-back">이메일 다시 입력 · 인증번호 다시 받기</button>
+        <div class="lg-links"><button class="linkbtn" id="lg-resend">인증번호 다시 받기</button><button class="linkbtn" id="lg-back">이메일 다시 입력</button></div>
       </div>
     </div>
   </section>
@@ -61,7 +61,7 @@
     <div class="fx-now" id="fx-now"></div>
     <div class="fx-times">
       <label class="field"><span>출근</span><input type="time" id="fx-in"></label>
-      <div class="field"><span>퇴근</span><div class="time-mid"><input type="time" id="fx-out" data-midnote="fx-midnote" aria-label="퇴근"><button type="button" class="btn sm ghost" data-mid="fx-out">자정</button></div><small class="mid-note" id="fx-midnote" hidden>24:00으로 요청</small></div>
+      <div class="field"><span class="lab-mid">퇴근<button type="button" data-mid="fx-out">자정 24:00</button></span><input type="time" id="fx-out" data-midnote="fx-midnote" aria-label="퇴근"><small class="mid-note" id="fx-midnote" hidden>24:00으로 요청</small></div>
     </div>
     <div class="field"><span>사유</span>
       <div class="reason-picks fx-reasons" id="fx-reasons"></div>
@@ -73,9 +73,9 @@
   </div>
 </div>
 
-<script src="config.js?v=2612141455"></script>
-<script src="common.js?v=2612141455"></script>
-<script src="month.js?v=2612141455"></script>
-<script src="record.js?v=2612141455"></script>
+<script src="config.js?v=2612141749"></script>
+<script src="common.js?v=2612141749"></script>
+<script src="month.js?v=2612141749"></script>
+<script src="record.js?v=2612141749"></script>
 </body>
 </html>

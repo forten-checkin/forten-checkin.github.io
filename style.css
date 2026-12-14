@@ -372,13 +372,21 @@ body.deputy [data-act="delete"] { display: none; }
 .time-mid { display: flex; gap: 8px; align-items: center; }
 .time-mid input { flex: 1; min-width: 0; }
 .time-mid .btn { flex: none; }
+/* 좁은 정정 요청 창: 버튼을 칸 옆이 아니라 '퇴근' 제목 오른쪽에(휴대폰 폭에서 잘리지 않게) */
+.field .lab-mid { display: flex; justify-content: space-between; align-items: baseline; }
+.lab-mid button { border: 0; background: none; padding: 8px 4px; margin: -8px -4px; font: inherit; font-size: 14px; font-weight: 700; color: var(--primary); cursor: pointer; }
 .mid-note { display: block; margin-top: 4px; font-size: 13px; font-weight: 600; color: var(--primary); }
 .state-times.sm { margin: 14px 0 16px; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.25); border-bottom: 1px solid rgba(255,255,255,.25); }
 .state-times.sm small { font-size: 13px; }
 .state-times.sm b { font-size: 26px; }
-.mm-list li.warn { box-shadow: inset 3px 0 0 var(--missing); padding-left: 10px; }
+.mm-list li { padding-left: 10px; } /* 이상일 선이 있어도 날짜·시각 세로 줄이 맞게 모든 행 같은 여백 */
+.mm-list li.warn { box-shadow: inset 3px 0 0 var(--missing); }
 .mm-head .mm-fold { margin-left: auto; font-size: 14px; }
 .day-nav { flex-wrap: nowrap; }
 .day-nav input[type="date"] { min-width: 0; }
 .tab-badge { display: inline-block; margin-left: 5px; padding: 0 6px; border-radius: 9px; background: var(--missing); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; vertical-align: 1px; }
 .rep-grid .wk { border-left: 2px solid var(--line-strong); }
+.lg-links { display: flex; justify-content: space-between; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.lg-links .linkbtn:disabled { opacity: .55; cursor: default; }
+.foot a { color: var(--sub); text-decoration: none; font-weight: 600; }
+.foot a:hover { color: var(--ink); }

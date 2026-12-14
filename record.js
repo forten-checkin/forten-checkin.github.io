@@ -38,26 +38,34 @@
     $('rc-top').innerHTML = h;
     if (!keepMonth) month.load(mc.review ? mc.review.ym : me.today.slice(0, 7), true); // 확인 기간이면 지난달부터
   }
-  $('lg-send').onclick = async () => {
-    email = $('lg-email').value.trim();
-    if (!email) return toast('이메일을 입력해 주세요.', 'err');
-    if (Date.now() < resendAt) return;
-    const b = $('lg-send'); b.disabled = true; b.textContent = '보내는 중…';
+  /* 인증번호 보내기: 서버가 같은 이메일로는 60초 안에 다시 보내지 않음 → 번호 입력 화면의 [다시 받기]에 남은 초 표시 */
+  let resendAt = 0, sentTo = '', sendTimer = 0;
+  function showStep2() { $('lg-step1').hidden = true; $('lg-step2').hidden = false; $('lg-code').focus(); }
+  function resendBtn() {
+    const b = $('lg-resend'), left = Math.ceil((resendAt - Date.now()) / 1000);
+    if (left <= 0) clearInterval(sendTimer); // 다 세면 멈춤
+    b.disabled = left > 0;
+    b.textContent = '인증번호 다시 받기' + (left > 0 ? ' (' + left + '초)' : '');
+  }
+  async function sendCode(b) {
+    // 방금 같은 이메일로 보냈으면 다시 보내지 않고 번호 입력으로(받은 번호는 10분 동안 쓸 수 있음)
+    if (email === sentTo && Date.now() < resendAt) return showStep2();
+    const label = b.textContent;
+    b.disabled = true; b.textContent = '보내는 중…';
     try {
       const r = await api('auth.code', { email: email });
-      resendAt = Date.now() + 60000; // 서버도 60초 안에는 다시 보내지 않음
+      sentTo = email; resendAt = Date.now() + 60000;
+      clearInterval(sendTimer); sendTimer = setInterval(resendBtn, 1000);
       $('lg-sent').textContent = r.to + '(으)로 인증번호를 보냈습니다. 메일함(스팸함 포함)을 확인해 주세요.';
-      $('lg-step1').hidden = true; $('lg-step2').hidden = false; $('lg-code').value = ''; $('lg-code').focus();
-    } catch (e) { toast(e.message, 'err'); } finally { sendBtn(); }
-  };
-  /** 인증번호 다시 받기: 60초 동안 버튼에 남은 초 표시 */
-  let resendAt = 0;
-  function sendBtn() {
-    const b = $('lg-send'), left = Math.ceil((resendAt - Date.now()) / 1000);
-    b.disabled = left > 0;
-    b.textContent = left > 0 ? '인증번호 다시 받기 (' + left + '초)' : (resendAt ? '인증번호 다시 받기' : '인증번호 받기');
+      $('lg-code').value = ''; showStep2();
+    } catch (e) { toast(e.message, 'err'); } finally { b.disabled = false; b.textContent = label; resendBtn(); }
   }
-  setInterval(() => { if (resendAt) sendBtn(); }, 1000);
+  $('lg-send').onclick = () => {
+    email = $('lg-email').value.trim();
+    if (!email) return toast('이메일을 입력해 주세요.', 'err');
+    sendCode($('lg-send'));
+  };
+  $('lg-resend').onclick = () => sendCode($('lg-resend'));
   $('lg-email').addEventListener('keydown', e => { if (e.key === 'Enter') $('lg-send').click(); });
   $('lg-code').addEventListener('keydown', e => { if (e.key === 'Enter') $('lg-verify').click(); });
   $('lg-verify').onclick = async () => {

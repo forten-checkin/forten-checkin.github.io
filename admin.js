@@ -73,12 +73,15 @@
   });
 
   /* ───── 일별 현황 ───── */
+  let daySeq = 0; // ‹ ›를 빠르게 누르면 앞 날짜 응답이 늦게 올 수 있음 → 마지막 요청만 그림(날짜칸과 명단이 어긋나 다른 날에 입력되지 않게)
   async function loadDay() {
-    const el = $('d-board');
+    const el = $('d-board'), seq = ++daySeq;
     el.innerHTML = '<div class="empty">불러오는 중…</div>';
     try {
-      renderDay(await call('admin.day', { date: $('d-date').value }));
+      const r = await call('admin.day', { date: $('d-date').value });
+      if (seq === daySeq) renderDay(r);
     } catch (e) {
+      if (seq !== daySeq) return;
       el.innerHTML = '<div class="notice err">' + esc(e.message) + '</div>';
     }
   }
@@ -217,8 +220,8 @@
     $('mn-title').textContent = editing ? editing.name + ' 인정시간 조정' : '출근 수동 입력';
     $('mn-help').textContent = editing ? '스캔 기록은 그대로 두고 인정 출근·퇴근 예정만 바꿉니다. 변경 내역은 메모에 남습니다.' : '같은 날 기존 기록이 있으면 이 입력으로 대체됩니다.';
     $('mn-slot').value = editing ? editing.slot : ''; // 새 입력은 아무 시각도 골라 두지 않음(15시 근무자는 15:00)
-    if (!editing) nightPrefill();
-    $('mn-off').value = editing ? editing.off : ''; // 출근 시각을 바꾸면 비워져 +9시간으로 다시 계산
+    nightPrefill();
+    setOff(editing ? editing.off : ''); // 출근 시각을 바꾸면 비워져 +9시간으로 다시 계산
     $('mn-reason-label').textContent = editing ? '조정 사유 (선택)' : '수동입력 사유';
     setReason('');
     $('mn-notify-wrap').hidden = !(curSend && curSend.sent);
@@ -227,12 +230,18 @@
     $('m-manual').hidden = false;
   }
 
-  /** 출근 수동 입력: 고른 직원이 그날 15시 근무면 인정 출근 15:00(퇴근 예정은 비워 두면 24:00) */
+  /** 퇴근 예정 칸: 시간 입력칸은 24:00을 못 담아 00:00으로 보여 주고 '자정 24:00' 안내를 켬(서버가 24:00으로 기록) */
+  function setOff(v) {
+    $('mn-off').value = v === '24:00' ? '00:00' : (v || '');
+    $('mn-off').dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  /** 그날 15시 근무자면 시각 버튼을 15:00으로. 새 입력이면 인정 출근 15:00도 넣어 둠(퇴근 예정은 비워 두면 24:00) */
   function nightPrefill() {
     const p = curDay && curDay.date === $('mn-date').value ? curDay.people.find(x => x.empId === $('mn-emp').value) : null;
     const night = !!(p && p.shift === 'night');
     $('mn-picks').dataset.night = night ? '1' : '';
-    if (night) { $('mn-slot').value = curDay.nightStart || '15:00'; $('mn-off').value = ''; }
+    if (editing) return; // 조정은 기록된 시각을 그대로 보여 줌
+    if (night) { $('mn-slot').value = curDay.nightStart || '15:00'; setOff(''); }
     else if (PICKS.indexOf($('mn-slot').value) < 0 && $('mn-slot').value === (curDay && curDay.nightStart)) $('mn-slot').value = '';
   }
   function renderPicks() {
@@ -243,10 +252,10 @@
     const b = e.target.closest('button[data-t]');
     if (!b) return;
     $('mn-slot').value = b.dataset.t;
-    $('mn-off').value = '';
+    setOff('');
     renderPicks();
   });
-  $('mn-slot').addEventListener('input', () => { $('mn-off').value = ''; renderPicks(); });
+  $('mn-slot').addEventListener('input', () => { setOff(''); renderPicks(); });
   $('mn-emp').addEventListener('change', () => { if (!editing) { nightPrefill(); renderPicks(); } });
   function setReason(r) {
     reason = r;

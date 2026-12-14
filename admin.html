@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="style.css?v=2612141455">
+<link rel="stylesheet" href="style.css?v=2612141749">
 <title>포텐 출근 · 관리자</title>
 </head>
 <body>
@@ -144,7 +144,7 @@
     <label class="field"><span>직원</span><select id="mn-emp"></select></label>
     <div class="slot-picks" id="mn-picks"></div>
     <label class="field"><span>인정 출근 (위에 없는 시각은 여기를 눌러 선택)</span><input type="time" id="mn-slot"></label>
-    <label class="field"><span>퇴근 예정 (비우면 인정 출근 + 9시간)</span><input type="time" id="mn-off"></label>
+    <div class="field"><span>퇴근 예정 (비우면 인정 출근 + 9시간)</span><div class="time-mid"><input type="time" id="mn-off" data-midnote="mn-midnote" aria-label="퇴근 예정"><button type="button" class="btn sm ghost" data-mid="mn-off">자정 24:00</button></div><small class="mid-note" id="mn-midnote" hidden>자정 24:00으로 기록됩니다</small></div>
     <div class="field"><span id="mn-reason-label">수동입력 사유</span>
       <div class="reason-picks" id="mn-reasons"><button type="button" data-r="지각">지각</button><button type="button" data-r="현장출근">현장출근</button><button type="button" data-r="기타">기타</button></div>
       <input id="mn-memo" placeholder="사유를 간단히 적어 주세요 (예: 휴대폰 미지참)" hidden>
@@ -184,9 +184,9 @@
   </div>
 </div>
 
-<script src="config.js?v=2612141455"></script>
-<script src="vendor/qrcode.js?v=2612141455"></script>
-<script src="common.js?v=2612141455"></script>
-<script src="admin.js?v=2612141455"></script>
+<script src="config.js?v=2612141749"></script>
+<script src="vendor/qrcode.js?v=2612141749"></script>
+<script src="common.js?v=2612141749"></script>
+<script src="admin.js?v=2612141749"></script>
 </body>
 </html>
