@@ -230,7 +230,14 @@ table.grid tbody tr:last-child td { border-bottom: 0; }
 table.grid .badge { display: inline-block; padding: 3px 0 3px 15px; }
 .badge.manual, .c-manual { color: var(--primary); }
 .month-sum { grid-template-columns: repeat(4, 1fr); margin-bottom: 12px; }
-@media (max-width: 520px) { .month-sum { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 520px) {
+  .month-sum { grid-template-columns: repeat(2, 1fr); }
+  .month-sum span:nth-child(odd) { border-left: 0; }
+  .month-sum span:nth-child(n+3) { border-top: 1px solid var(--line); }
+}
+/* 확정된 달의 일별 현황: 고치는 버튼 숨김(근무조 표시는 보이되 누를 수 없음) */
+.day-locked #d-board button[data-act]:not(.tag), .day-locked #d-add, .day-locked #d-add-out, .day-locked #d-shift { display: none; }
+.day-locked #d-board button.tag.shift { pointer-events: none; }
 .table-scroll { overflow-x: auto; }
 .issue-sum { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 4px 4px 12px; font-size: 14px; color: var(--sub); }
 .issue-sum b { color: var(--ink); font-size: 16px; }

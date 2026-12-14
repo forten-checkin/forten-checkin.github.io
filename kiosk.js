@@ -204,6 +204,7 @@
       const nLeft = nightNow ? toMin(day.nightStart) - nowM : -1;
       $('k-left').textContent = nightNow
         ? (nLeft >= 0 ? '15시 근무 출근 ' + day.nightStart + '까지' + (nLeft <= 30 ? ' (' + nLeft + '분 남음)' : '') + ' · 아직 ' + day.nightRemaining + '명'
+          : day.morning ? '퇴근 ' + out + '명 · 주간은 퇴근 QR · 15시 근무는 24:00 자동 · ' + (day.kioskTo || '') + '까지'
           : '15시 근무 퇴근 24:00은 찍지 않아도 됩니다 · ' + (day.kioskTo || '') + '까지')
         : (inLeft >= 0 ? '출근 ' + day.scanEnd + '까지' + (inLeft <= 30 ? ' (' + inLeft + '분 남음)' : '') + ' · 아직 ' + day.remaining + '명'
           : '출근 ' + arrived + '명 · 퇴근 ' + out + '명 · ' + (day.kioskTo || day.outEnd || '21:00') + '까지');

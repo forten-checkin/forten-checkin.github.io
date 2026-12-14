@@ -90,7 +90,7 @@
       const outNow = x.outAt || (x.outMissing ? x.outPlan + ' (자동)' : x.outAuto ? x.outAuto + ' (15시 근무 자동)' : '');
       $('fx-now').innerHTML = '<span>지금 기록</span><b>출근 ' + esc(x.inAt || '없음') + '</b><b>퇴근 ' + esc(outNow || '없음') + '</b>';
       $('fx-in').value = pend && pend.toIn ? pend.toIn : (x.inAt || '');
-      $('fx-out').value = pend && pend.toOut ? pend.toOut : (x.outAt || '');
+      $('fx-out').value = toInput(pend && pend.toOut ? pend.toOut : (x.outAt || ''));
       setFxReason(''); $('fx-memo').value = '';
       let ph = '';
       if (pend) ph = '<div class="notice warn">처리 중인 요청이 있습니다(' + esc([pend.toIn && '출근 ' + pend.toIn, pend.toOut && '퇴근 ' + pend.toOut].filter(Boolean).join(' · ')) + ', ' + esc(pend.reason) + '). 다시 보내면 새 요청으로 바뀝니다. <button class="linkbtn" id="fx-withdraw" data-id="' + esc(pend.id) + '">요청 취소</button></div>';
@@ -99,6 +99,8 @@
       $('fx-pending').innerHTML = ph;
       $('m-fix').hidden = false;
     }
+    /** 시간 입력칸은 24:00을 못 담아 자정은 00:00으로 보여 줌(보낼 때 다시 24:00) */
+    function toInput(v) { return v === '24:00' ? '00:00' : v; }
     $('fx-close').onclick = () => { $('m-fix').hidden = true; };
     $('fx-pending').addEventListener('click', async e => {
       const b = e.target.closest('#fx-withdraw');
@@ -111,7 +113,8 @@
     $('fx-send').onclick = async () => {
       const x = fxDay || {};
       const inV = $('fx-in').value, outV = $('fx-out').value;
-      const inC = inV && inV !== (x.inAt || '') ? inV : '', outC = outV && outV !== (x.outAt || '') ? outV : '';
+      const outN = outV === '00:00' ? '24:00' : outV; // 자정 퇴근
+      const inC = inV && inV !== (x.inAt || '') ? inV : '', outC = outN && outN !== (x.outAt || '') ? outN : '';
       if (!inC && !outC) return toast('고칠 출근 또는 퇴근 시각을 입력해 주세요.', 'err');
       if (!fxReason) return toast('사유를 골라 주세요.', 'err');
       const memo = $('fx-memo').value.trim();

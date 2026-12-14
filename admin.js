@@ -90,7 +90,9 @@
     renderSend(r.send);
     const issues = (r.issues || []).length
       ? '<div class="notice warn">휴가시스템 시트 확인 필요 — 휴가 판정이 틀릴 수 있습니다: ' + r.issues.map(esc).join(', ') + '</div>' : '';
-    $('d-board').innerHTML = issues + boardHtml(r.day, { admin: true }) + '<div class="updated">' + Clock.hm() + ' 기준</div>';
+    document.body.classList.toggle('day-locked', !!r.locked);
+    const lockNote = r.locked ? '<div class="notice warn">' + esc(r.day.date.slice(0, 4) + '년 ' + Number(r.day.date.slice(5, 7)) + '월') + ' 근무기록보고서가 확정된 달이라 고칠 수 없습니다. 고치려면 월별 기록 → 보고서에서 확정을 해제해 주세요.</div>' : '';
+    $('d-board').innerHTML = lockNote + issues + boardHtml(r.day, { admin: true }) + '<div class="updated">' + Clock.hm() + ' 기준</div>';
   }
 
   /* ───── 팀룸 발송 패널 ───── */
@@ -277,7 +279,7 @@
     if (empId) $('mo-emp').value = empId;
     $('mo-date').value = $('d-date').value || todayStr();
     $('mo-title').textContent = (name ? name + '님 ' : '') + '퇴근 입력';
-    $('mo-time').value = out || '';
+    $('mo-time').value = out === '24:00' ? '00:00' : (out || ''); // 시간 입력칸은 24:00이 없어 00:00(자정)으로
     $('mo-memo').value = '';
     $('m-out').hidden = false;
   }
