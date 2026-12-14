@@ -4,73 +4,96 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#0b0d12">
+<meta name="theme-color" content="#141412">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="style.css?v=2612141252">
-<title>출퇴근 체크기</title>
+<link rel="stylesheet" href="style.css?v=2612141257">
+<title>포텐 출근 · 체크기</title>
 <style>
-  html, body.kiosk { background: #0b1120; color: #fff; overflow: hidden; }
+  /* 체크기(공기계) 전용: 벽에 하루 종일 켜 두는 화면이라 어두운 흑연색, 멀리서도 읽히게 크게.
+     개인 앱과 같은 계열(따뜻한 회색·얇은 선·상태 색 뜻 같음: 출근 남색, 퇴근 초록, 휴가 주황, 미체크 빨강) */
+  body.kiosk { --k-bg: #141412; --k-panel: #1d1d1a; --k-line: #2f2e2a; --k-ink: #f3f1eb; --k-sub: #a9a69c; --k-dim: #7c796f;
+    --k-in: #24478f; --k-out: #1b6a44; --k-err: #a3261c; --k-warn: #f0c27a; }
+  html, body.kiosk { background: var(--k-bg); color: var(--k-ink); overflow: hidden; }
   .k-wrap { height: 100vh; height: 100dvh; display: flex; flex-direction: column; padding: 16px; gap: 14px; }
-  .k-queue { margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: #5a3b00; color: #ffd98a; font-size: 15px; font-weight: 600; text-align: center; }
-  .k-top { display: flex; justify-content: space-between; align-items: center; font-size: 17px; font-weight: 600; color: #aab6c9; }
-  .k-clock { font-size: 34px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; line-height: 1; }
+  .k-queue { margin-top: 10px; padding: 9px 14px; border-radius: 8px; border: 1px solid #5c4720; background: #2a2214; color: var(--k-warn); font-size: 15px; font-weight: 600; text-align: center; }
+  .k-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 2px 4px 10px; border-bottom: 1px solid var(--k-line); }
+  .k-id { display: flex; align-items: baseline; gap: 10px; min-width: 0; font-size: 19px; font-weight: 700; color: var(--k-ink); }
+  .k-id .k-brand-sub { font-weight: 500; color: var(--k-sub); }
+  .k-id .k-label { font-size: 14px; font-weight: 500; color: var(--k-dim); padding: 2px 8px; border: 1px solid var(--k-line); border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .k-clock { font-size: 34px; font-weight: 700; color: var(--k-ink); font-variant-numeric: tabular-nums; line-height: 1; }
   #k-active { flex: none; }
-  .k-cam { position: relative; border-radius: 14px; overflow: hidden; background: #000; aspect-ratio: 4 / 3; max-height: 46vh; width: 100%; }
+  .k-cam { position: relative; border-radius: 12px; overflow: hidden; background: #000; aspect-ratio: 4 / 3; max-height: 46vh; width: 100%; border: 1px solid var(--k-line); }
   .k-cam video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
-  .k-cam .frame { position: absolute; top: 12%; bottom: 12%; left: 50%; aspect-ratio: 1; transform: translateX(-50%); border: 5px solid #fff; border-radius: 26px; box-shadow: 0 0 0 999px rgba(11,17,32,.45); transition: border-color .15s; }
-  .k-active-hold .frame { border-color: #3ee08f !important; }
-  .k-guide { text-align: center; font-size: 26px; font-weight: 800; line-height: 1.3; margin-top: 14px; letter-spacing: -.03em; }
-  .k-guide small { display: block; font-size: 17px; font-weight: 500; color: #aab6c9; margin-top: 4px; letter-spacing: -.01em; }
-  .k-active-hold .k-guide { color: #3ee08f; }
-  .k-board { background: #151d2f; border-radius: 14px; padding: 16px 18px; overflow: auto; scrollbar-width: none; flex: 1 1 auto; min-height: 0; }
+  .k-cam .frame { position: absolute; top: 12%; bottom: 12%; left: 50%; aspect-ratio: 1; transform: translateX(-50%); border: 4px solid #fff; border-radius: 16px; box-shadow: 0 0 0 999px rgba(20,20,18,.5); transition: border-color .15s; }
+  .k-active-hold .frame { border-color: #4fd394 !important; }
+  .k-guide { text-align: center; font-size: 26px; font-weight: 700; line-height: 1.3; margin-top: 14px; letter-spacing: -.02em; }
+  .k-guide small { display: block; font-size: 17px; font-weight: 500; color: var(--k-sub); margin-top: 6px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+  .k-active-hold .k-guide { color: #4fd394; }
+  .k-board { background: var(--k-panel); border: 1px solid var(--k-line); border-radius: 12px; padding: 16px 18px; overflow: auto; scrollbar-width: none; flex: 1 1 auto; min-height: 0; }
   .k-board .board-head { margin-bottom: 10px; }
-  .k-board .board-list .row { border-color: #263149; }
-  .k-board .who .note, .k-board .board-sub, .k-board .times .arrow, .k-board .empty { color: #aab6c9; }
-  .k-board .times .arrow + b, .k-board .times.from-leave b { color: #cfd8e6; }
-  .k-board .badge.done { color: #7df0bb; }
-  .k-board .badge.pending { color: #d3dcea; }
-  .k-board .badge.leave { color: #ffd08a; }
-  .k-board .badge.missing { color: #ffb3c0; }
-  .k-board .board-sum { border-color: #263149; }
-  .k-board .board-sum span { background: #151d2f !important; color: #aab6c9 !important; border-color: #263149; }
-  .k-board .board-sum b { color: #fff; }
-  .k-board .board-sum .c-done b { color: #7df0bb; }
-  .k-board .board-sum .c-leave b { color: #ffd08a; }
-  .k-board .board-sum .c-missing b { color: #ffb3c0; }
-  .k-board .who .note.pend { color: #ffd08a; }
-  .k-result { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; z-index: 20; }
-  .k-result.ok { background: #047857; }
-  .k-result.in { background: #1f3f8a; }
-  .k-result.out { background: #047857; }
-  .k-result.info { background: #334155; }
-  .k-result.ask { background: #0f1a33; }
+  .k-board .board-date { color: var(--k-ink); }
+  .k-board .board-list .row { border-color: var(--k-line); }
+  .k-board .who .name { color: var(--k-ink); font-size: 19px; }
+  .k-board .who .note { font-size: 15px; }
+  .k-board .times { font-size: 21px; }
+  .k-board .badge { font-size: 16px; padding-left: 16px; }
+  .k-board .board-list .row { grid-template-columns: minmax(0, 1fr) auto 70px; padding: 14px 4px; }
+  .k-board .board-date { font-size: 22px; }
+  .k-board .board-sub { font-size: 15px; }
+  .k-board .board-sum span { font-size: 15px; }
+  .k-board .board-sum b { font-size: 28px; }
+  .k-board .who .note, .k-board .board-sub, .k-board .times .arrow, .k-board .empty { color: var(--k-sub); }
+  .k-board .times b { color: var(--k-ink); }
+  .k-board .times .arrow + b, .k-board .times.from-leave b { color: #d6d3ca; }
+  .k-board .badge.done { color: #6fd6a2; }
+  .k-board .badge.pending { color: #c9c6bd; }
+  .k-board .badge.leave { color: #f0c27a; }
+  .k-board .badge.missing { color: #ff9c90; }
+  .k-board .board-sum { border-color: var(--k-line); }
+  .k-board .board-sum span { background: var(--k-panel) !important; color: var(--k-sub) !important; border-color: var(--k-line); }
+  .k-board .board-sum b { color: var(--k-ink); }
+  .k-board .board-sum .c-done b { color: #6fd6a2; }
+  .k-board .board-sum .c-leave b { color: #f0c27a; }
+  .k-board .board-sum .c-missing b { color: #ff9c90; }
+  .k-board .who .note.pend { color: #f0c27a; }
+  .k-board .tag.out { background: transparent; color: var(--k-sub); border: 1px solid var(--k-line); }
+  .k-board .who .tag { background: #26324d; color: #c6d3f0; }
+  /* 결과 화면: 한눈에 색으로(출근 남색, 퇴근 초록, 안내 흑연, 오류 빨강) */
+  .k-result { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; z-index: 20; color: #fff; }
+  .k-result.ok { background: var(--k-out); }
+  .k-result.in { background: var(--k-in); }
+  .k-result.out { background: var(--k-out); }
+  .k-result.info { background: #3a3934; }
+  .k-result.ask { background: var(--k-panel); }
+  .k-result.err { background: var(--k-err); }
+  .k-result.wait { background: rgba(20,20,18,.92); }
+  .k-result::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 8px; background: rgba(255,255,255,.18); }
+  .k-result.ask::before, .k-result.wait::before { display: none; }
   .k-result .k-choices { display: flex; gap: 4vmin; margin-top: 5vmin; }
-  .k-result .k-choices button { min-width: 34vmin; padding: 4vmin 6vmin; border: 0; border-radius: 28px; font: inherit; font-size: clamp(34px, 8vmin, 72px); font-weight: 800; color: #fff; cursor: pointer; }
+  .k-result .k-choices button { min-width: 34vmin; padding: 4vmin 6vmin; border: 0; border-radius: 16px; font: inherit; font-size: clamp(34px, 8vmin, 72px); font-weight: 700; color: #fff; cursor: pointer; }
   .k-result .k-choices .c-in { background: #2f56b8; }
-  .k-result .k-choices .c-out { background: #059669; }
-  .k-result .k-choices .c-cancel { background: #475569; }
-  .k-result .k-count { font-size: clamp(18px, 3.6vmin, 28px); color: #aab6c9; margin-top: 4vmin; }
-  .k-board .tag.out { background: #263149; color: #aab6c9; }
-  .k-result.err { background: #b91c38; }
-  .k-result.wait { background: rgba(11,17,32,.9); }
-  .k-result .big { font-size: clamp(40px, 11vmin, 92px); font-weight: 800; line-height: 1.2; letter-spacing: -.03em; }
-  .k-result .sub { font-size: clamp(22px, 5vmin, 40px); font-weight: 600; margin-top: 4px; }
-  .k-result .msg { font-size: clamp(21px, 4.6vmin, 34px); font-weight: 600; margin-top: 16px; line-height: 1.5; max-width: 22em; }
-  .k-result .state-times { width: min(92vw, 720px); margin-top: 5vmin; }
-  .k-result .state-times small { font-size: clamp(18px, 4vmin, 30px); }
-  .k-result .state-times b { font-size: clamp(48px, 14vmin, 120px); }
-  .k-standby { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 10px; min-height: 200px; }
-  .k-standby .clock { font-size: clamp(76px, 22vmin, 180px); font-weight: 800; line-height: 1; color: #8c9ab1; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
-  .k-standby .msg { font-size: clamp(20px, 3.6vmin, 30px); font-weight: 600; color: #c3cddc; line-height: 1.5; }
+  .k-result .k-choices .c-out { background: #23845a; }
+  .k-result .k-choices .c-cancel { background: transparent; color: var(--k-ink); box-shadow: inset 0 0 0 2px #55534c; }
+  .k-result .k-count { font-size: clamp(18px, 3.6vmin, 28px); color: var(--k-sub); margin-top: 4vmin; font-variant-numeric: tabular-nums; }
+  .k-result .big { font-size: clamp(40px, 11vmin, 92px); font-weight: 700; line-height: 1.2; letter-spacing: -.02em; }
+  .k-result .sub { font-size: clamp(22px, 5vmin, 40px); font-weight: 600; margin-top: 6px; font-variant-numeric: tabular-nums; opacity: .95; }
+  .k-result .msg { font-size: clamp(21px, 4.6vmin, 34px); font-weight: 500; margin-top: 16px; line-height: 1.5; max-width: 22em; opacity: .92; }
+  .k-result .state-times { width: min(92vw, 720px); margin-top: 5vmin; padding-top: 4vmin; border-top: 1px solid rgba(255,255,255,.22); }
+  .k-result .state-times small { font-size: clamp(18px, 4vmin, 30px); font-weight: 500; }
+  .k-result .state-times b { font-size: clamp(48px, 14vmin, 120px); font-weight: 700; }
+  .k-standby { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 14px; min-height: 200px; }
+  .k-standby .clock { font-size: clamp(76px, 22vmin, 180px); font-weight: 700; line-height: 1; color: #8f8c83; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+  .k-standby .msg { font-size: clamp(20px, 3.6vmin, 30px); font-weight: 500; color: #d2cfc6; line-height: 1.55; }
+  .k-standby .msg small { color: var(--k-dim); }
   .k-wrap:has(> #k-standby:not([hidden])) .k-clock { visibility: hidden; }
   .k-setup { max-width: 440px; margin: 8vh auto; padding: 0 16px; color: var(--ink); }
   /* 절전 화면: 3분 동안 QR·터치가 없으면 어둡게. 카메라는 계속 동작하고 QR을 비추면 바로 밝아짐 */
   .k-dimmer { display: none; position: fixed; inset: 0; z-index: 15; background: rgba(0,0,0,.92); align-items: center; justify-content: center; pointer-events: none; }
   body.k-dim .k-dimmer { display: flex; }
-  .k-dimmer div { color: #4b5566; font-size: clamp(18px, 3vmin, 26px); font-weight: 600; transition: transform 2s; }
-  .k-hint { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 92vw; padding: 10px 18px; border-radius: 12px; background: #2b5cff; color: #fff; text-align: center; font-size: 16px; font-weight: 600; z-index: 10; }
+  .k-dimmer div { color: #5a5850; font-size: clamp(18px, 3vmin, 26px); font-weight: 600; transition: transform 2s; }
+  .k-hint { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 92vw; padding: 10px 18px; border-radius: 8px; background: var(--k-ink); color: #1c1b18; text-align: center; font-size: 16px; font-weight: 600; z-index: 10; }
   /* 가로로 세운 태블릿: 왼쪽 카메라, 오른쪽 현황 */
   @media (orientation: landscape) and (min-width: 700px) {
     .k-wrap { display: grid; grid-template-columns: 1.15fr 1fr; grid-template-rows: auto 1fr; gap: 14px 20px; padding: 20px; }
@@ -95,7 +118,7 @@
 
 <!-- 운영 화면 -->
 <div class="k-wrap" id="v-run" hidden>
-  <div class="k-top"><span id="k-title">출퇴근 체크기</span><span class="k-clock" id="k-clock"></span></div>
+  <div class="k-top"><div class="k-id">포텐 출근<span class="k-brand-sub"> · 체크기</span><span class="k-label" id="k-title">출퇴근 체크기</span></div><span class="k-clock" id="k-clock"></span></div>
 
   <div id="k-active" hidden>
     <div class="k-cam"><video id="video" playsinline muted autoplay disablepictureinpicture></video><div class="frame"></div></div>
@@ -116,9 +139,9 @@
 <div class="k-hint" id="k-hint">화면을 한 번 누르면 전체화면과 소리가 켜집니다</div>
 <canvas id="canvas" hidden></canvas>
 
-<script src="config.js?v=2612141252"></script>
-<script src="vendor/jsQR.js?v=2612141252"></script>
-<script src="common.js?v=2612141252"></script>
-<script src="kiosk.js?v=2612141252"></script>
+<script src="config.js?v=2612141257"></script>
+<script src="vendor/jsQR.js?v=2612141257"></script>
+<script src="common.js?v=2612141257"></script>
+<script src="kiosk.js?v=2612141257"></script>
 </body>
 </html>
