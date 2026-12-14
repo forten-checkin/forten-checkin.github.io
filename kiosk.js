@@ -295,7 +295,8 @@
   function hold(p) {
     pend = p;
     $('k-active').classList.toggle('k-active-hold', !!p);
-    $('k-guide').textContent = p ? '좋아요, 그대로 들고 계세요' : '출근·퇴근 QR을 네모 칸에 비춰 주세요';
+    // QR이 2초마다 바뀌어 서로 다른 QR 2개를 읽어야 함 → 첫 QR을 읽으면 ● ○ 로 진행 표시
+    $('k-guide').innerHTML = p ? '<span class="k-dots" aria-hidden="true"><i class="on"></i><i></i></span>1/2 확인 · 1~2초만 그대로 들고 계세요' : '출근·퇴근 QR을 네모 칸에 비춰 주세요';
   }
 
   function wake() { lastActive = Date.now(); document.body.classList.remove('k-dim'); }

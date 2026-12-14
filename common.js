@@ -168,5 +168,19 @@
     document.body.prepend(b);
   }
 
+  // [자정 24:00] 버튼: data-mid="입력칸 id" → 00:00을 넣고, data-midnote 안내(→ 24:00으로 기록)를 보여 줌
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-mid]');
+    if (!b) return;
+    const i = document.getElementById(b.dataset.mid);
+    if (i) { i.value = '00:00'; i.dispatchEvent(new Event('input', { bubbles: true })); }
+  });
+  document.addEventListener('input', e => {
+    const i = e.target;
+    if (!i || !i.dataset || !i.dataset.midnote) return;
+    const n = document.getElementById(i.dataset.midnote);
+    if (n) n.hidden = i.value !== '00:00';
+  });
+
   window.Poten = { api, Clock, pad, esc, toMin, dateKo, boardHtml, qrSvg, toast, configured, configBanner, CFG };
 })();

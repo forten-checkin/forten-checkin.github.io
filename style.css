@@ -367,3 +367,18 @@ body.deputy [data-act="delete"] { display: none; }
 .who button.tag.shift.changed { border-color: var(--primary); color: var(--primary); }
 .reason-picks.two { grid-template-columns: 1fr 1fr; }
 #m-shift .linkbtn { display: block; margin: 10px auto 0; color: var(--danger-ink); }
+
+/* 2차 검토: 자정 버튼, QR 화면 요약 띠, 내 기록 이상일·접기, 날짜 이동, 탭 배지, 보고서 주 구분선 */
+.time-mid { display: flex; gap: 8px; align-items: center; }
+.time-mid input { flex: 1; min-width: 0; }
+.time-mid .btn { flex: none; }
+.mid-note { display: block; margin-top: 4px; font-size: 13px; font-weight: 600; color: var(--primary); }
+.state-times.sm { margin: 14px 0 16px; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.25); border-bottom: 1px solid rgba(255,255,255,.25); }
+.state-times.sm small { font-size: 13px; }
+.state-times.sm b { font-size: 26px; }
+.mm-list li.warn { box-shadow: inset 3px 0 0 var(--missing); padding-left: 10px; }
+.mm-head .mm-fold { margin-left: auto; font-size: 14px; }
+.day-nav { flex-wrap: nowrap; }
+.day-nav input[type="date"] { min-width: 0; }
+.tab-badge { display: inline-block; margin-left: 5px; padding: 0 6px; border-radius: 9px; background: var(--missing); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; vertical-align: 1px; }
+.rep-grid .wk { border-left: 2px solid var(--line-strong); }

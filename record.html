@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="style.css?v=2612141439">
+<link rel="stylesheet" href="style.css?v=2612141455">
 <title>내 근무기록 · 포텐 출근</title>
 </head>
 <body class="pc-record">
@@ -50,7 +50,7 @@
       </div>
       <div id="mm-body"><div class="empty">불러오는 중…</div></div>
     </div>
-    <p class="foot"><button class="linkbtn" id="logout">로그아웃</button> · 출근·퇴근 QR은 휴대폰 출근 앱에서 찍습니다</p>
+    <p class="foot"><a id="rc-board" target="_blank" rel="noopener" hidden>오늘 출근 현황 ↗</a><span id="rc-board-sep" hidden> · </span><button class="linkbtn" id="logout">로그아웃</button> · 출근·퇴근 QR은 휴대폰 출근 앱에서 찍습니다</p>
   </section>
 </div>
 
@@ -61,7 +61,7 @@
     <div class="fx-now" id="fx-now"></div>
     <div class="fx-times">
       <label class="field"><span>출근</span><input type="time" id="fx-in"></label>
-      <label class="field"><span>퇴근 <small>(자정은 00:00)</small></span><input type="time" id="fx-out"></label>
+      <div class="field"><span>퇴근</span><div class="time-mid"><input type="time" id="fx-out" data-midnote="fx-midnote" aria-label="퇴근"><button type="button" class="btn sm ghost" data-mid="fx-out">자정</button></div><small class="mid-note" id="fx-midnote" hidden>24:00으로 요청</small></div>
     </div>
     <div class="field"><span>사유</span>
       <div class="reason-picks fx-reasons" id="fx-reasons"></div>
@@ -73,9 +73,9 @@
   </div>
 </div>
 
-<script src="config.js?v=2612141439"></script>
-<script src="common.js?v=2612141439"></script>
-<script src="month.js?v=2612141439"></script>
-<script src="record.js?v=2612141439"></script>
+<script src="config.js?v=2612141455"></script>
+<script src="common.js?v=2612141455"></script>
+<script src="month.js?v=2612141455"></script>
+<script src="record.js?v=2612141455"></script>
 </body>
 </html>

@@ -255,10 +255,10 @@
     if (m === 'qr') {
       const inDone = !!(me && me.inAt);
       let sub = '2~3초 그대로 들고 계세요';
-      if (inDone) sub = '출근 ' + esc(me.inAt) + (me.outPlan ? ' · 퇴근 예정 ' + esc(me.outPlan) : '')
-        + (me.outMissing ? '<br>퇴근 예정이 지났습니다. 지금 찍으면 실제 퇴근 시각으로 기록됩니다' : '');
+      if (inDone) sub = me.outMissing ? '퇴근 예정이 지났습니다. 지금 찍으면 실제 퇴근 시각으로 기록됩니다' : '';
       else if (me && me.frontEnd && Clock.minutes() <= toMin(me.frontEnd) + 5) sub = '휴가 뒤 ' + esc(me.frontEnd) + '까지 출근 QR을 찍어 주세요';
       h += big(inDone ? '퇴근할 때 비춰 주세요' : '출근할 때 비춰 주세요', sub)
+        + (inDone ? '<div class="state-times sm"><div><small>출근</small><b>' + esc(me.inAt) + '</b></div><div><small>퇴근 예정</small><b>' + esc(me.outPlan || '-') + '</b></div></div>' : '')
         + '<div class="qr-box" id="qr"></div><div class="live" id="live"></div>'
         + '<p class="state-msg">' + esc(day ? (day.kioskTo || day.outEnd || '21:00') : '21:00') + '까지 · 캡처 화면은 인정되지 않습니다</p>'
         + '<p class="state-tip">잘 안 읽히면 휴대폰 화면 밝기를 올려 주세요</p>';

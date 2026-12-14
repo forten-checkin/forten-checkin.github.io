@@ -20,6 +20,7 @@
       mmYm = ym; mmBase = mmBase || opt.baseYm();
       $('mm-ym').textContent = ym.slice(0, 4) + '년 ' + Number(ym.slice(5, 7)) + '월';
       $('mm-nav').hidden = false;
+      if ($('mm-fold')) $('mm-fold').hidden = false;
       $('mm-next').disabled = ym >= mmBase;
       body.innerHTML = '<div class="empty">불러오는 중…</div>';
       try {
@@ -62,7 +63,8 @@
         const fx = (rv.fixes || []).filter(f => f.date === x.date).pop();
         if (fx && FIX_TAG[fx.state]) tags.push(FIX_TAG[fx.state]);
         const tap = !rv.locked && x.date <= r.today;
-        return '<li' + (tap ? ' class="tap" data-date="' + x.date + '"' : '') + '><span class="mm-d">' + d + '</span><span class="mm-t">' + esc(times || '-') + (tap ? '<i>›</i>' : '') + '</span><span class="mm-f">' + tags.join('') + '</span></li>';
+        const warn = tags.some(t => /flag (bad|wait)/.test(t)); // 지각·조퇴·미체크·정정 요청 중인 날은 왼쪽 선
+        return '<li class="' + [tap ? 'tap' : '', warn ? 'warn' : ''].filter(Boolean).join(' ') + '"' + (tap ? ' data-date="' + x.date + '"' : '') + '><span class="mm-d">' + d + '</span><span class="mm-t">' + esc(times || '-') + (tap ? '<i>›</i>' : '') + '</span><span class="mm-f">' + tags.join('') + '</span></li>';
       }).join('');
       return top + '<div class="mm-sum"><span>출근 <b>' + cnt.work + '</b>일</span><span>지각 <b>' + cnt.late + '</b></span><span>조퇴 <b>' + cnt.early + '</b></span><span>미체크 <b>' + cnt.miss + '</b></span><span>휴가 <b>' + cnt.leave + '</b></span></div>'
         + '<ul class="mm-list">' + rows + '</ul><p class="muted mm-note">실제 찍은 시각입니다. 기록이 다르면 날짜를 눌러 정정 요청해 주세요.</p>';
@@ -91,6 +93,7 @@
       $('fx-now').innerHTML = '<span>지금 기록</span><b>출근 ' + esc(x.inAt || '없음') + '</b><b>퇴근 ' + esc(outNow || '없음') + '</b>';
       $('fx-in').value = pend && pend.toIn ? pend.toIn : (x.inAt || '');
       $('fx-out').value = toInput(pend && pend.toOut ? pend.toOut : (x.outAt || ''));
+      $('fx-out').dispatchEvent(new Event('input', { bubbles: true }));
       setFxReason(''); $('fx-memo').value = '';
       let ph = '';
       if (pend) ph = '<div class="notice warn">처리 중인 요청이 있습니다(' + esc([pend.toIn && '출근 ' + pend.toIn, pend.toOut && '퇴근 ' + pend.toOut].filter(Boolean).join(' · ')) + ', ' + esc(pend.reason) + '). 다시 보내면 새 요청으로 바뀝니다. <button class="linkbtn" id="fx-withdraw" data-id="' + esc(pend.id) + '">요청 취소</button></div>';
@@ -128,6 +131,7 @@
       } catch (err) { toast(err.message, 'err'); } finally { btn.disabled = false; }
     };
     $('mm-body').addEventListener('click', async e => {
+      if (e.target.closest('#mm-open')) return loadMyMonth(opt.baseYm());
       const li = e.target.closest('li.tap[data-date]');
       if (li && mmData) return openFix(li.dataset.date);
       if (e.target.closest('#mm-ok')) {
@@ -140,7 +144,12 @@
         } catch (err) { toast(err.message, 'err'); }
       }
     });
-    if ($('mm-open')) $('mm-open').onclick = () => loadMyMonth(opt.baseYm());
+    // 휴대폰: 펼친 기록을 다시 접기(PC 내 근무기록에는 접기 버튼 없음)
+    if ($('mm-fold')) $('mm-fold').onclick = () => {
+      mmYm = ''; mmData = null;
+      $('mm-body').innerHTML = '<button class="btn block ghost" id="mm-open">이번 달 기록 보기</button>';
+      $('mm-nav').hidden = true; $('mm-fold').hidden = true;
+    };
     $('mm-prev').onclick = () => loadMyMonth(ymShift(mmYm, -1));
     $('mm-next').onclick = () => loadMyMonth(ymShift(mmYm, 1));
     return { load: loadMyMonth, get ym() { return mmYm; } };

@@ -39,7 +39,7 @@
       $('d-date').value = overview.today;
       $('m-ym').value = overview.today.slice(0, 7);
       if (overview.dayData) renderDay(overview.dayData); else loadDay();
-      if (role === 'admin') { renderDevices(); renderAway(overview.away); renderWebhook(overview); }
+      if (role === 'admin') { renderDevices(); renderAway(overview.away); renderWebhook(overview); setFixBadge(0); }
       else if (overview.deputyName) $('role-tag').textContent = '대리 입력 · ' + overview.deputyName;
     } catch (e) {
       store.clear();
@@ -141,8 +141,17 @@
     } catch (e) { toast(e.message, 'err'); }
     loadDay();
   }
-  $('d-load').onclick = loadDay;
   $('d-date').onchange = loadDay;
+  /** 일별 현황 날짜 이동: ‹ 전날 · › 다음 날 · 오늘(이미 오늘이면 새로 불러옴) */
+  function shiftDay(n) {
+    const v = $('d-date').value || (overview && overview.today) || todayStr();
+    const d = new Date(v + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n);
+    $('d-date').value = d.toISOString().slice(0, 10);
+    loadDay();
+  }
+  $('d-prev').onclick = () => shiftDay(-1);
+  $('d-next').onclick = () => shiftDay(1);
+  $('d-today').onclick = () => { $('d-date').value = (overview && overview.today) || todayStr(); loadDay(); };
   $('d-add').onclick = () => openManual('');
   $('d-add-out').onclick = () => openOut('', '', '');
   $('d-shift').onclick = () => openShift('', '', '', false);
@@ -280,6 +289,7 @@
     $('mo-date').value = $('d-date').value || todayStr();
     $('mo-title').textContent = (name ? name + '님 ' : '') + '퇴근 입력';
     $('mo-time').value = out === '24:00' ? '00:00' : (out || ''); // 시간 입력칸은 24:00이 없어 00:00(자정)으로
+    $('mo-time').dispatchEvent(new Event('input', { bubbles: true }));
     $('mo-memo').value = '';
     $('m-out').hidden = false;
   }
@@ -301,7 +311,7 @@
   /* ───── 휴대폰·공기계 ───── */
   async function refreshDevices() {
     if (role !== 'admin') return;
-    try { overview = await call('admin.overview'); renderDevices(); renderAway(overview.away); renderWebhook(overview); } catch (e) { toast(e.message, 'err'); }
+    try { overview = await call('admin.overview'); renderDevices(); renderAway(overview.away); renderWebhook(overview); setFixBadge(0); } catch (e) { toast(e.message, 'err'); }
   }
 
   function renderWebhook(ov) {
@@ -341,6 +351,15 @@
       + '<div class="acts"><button class="btn sm danger" data-revoke="' + esc(k.deviceId) + '" data-name="' + esc(k.label) + '">해제</button></div></div>'
     ).join('') : '<div class="empty">등록된 공기계가 없습니다.</div>';
     renderDeputy(overview.deputy);
+  }
+
+  /** [월별 기록] 탭 배지: 처리 안 한 정정 요청 수(n=0이면 개요 값 그대로, -1이면 하나 처리) */
+  function setFixBadge(n) {
+    if (!overview) return;
+    overview.pendingFixes = Math.max(0, (overview.pendingFixes || 0) + n);
+    const b = $('fix-badge');
+    b.hidden = !overview.pendingFixes;
+    b.textContent = overview.pendingFixes ? '정정 ' + overview.pendingFixes : '';
   }
 
   /* ───── 대리 입력 키: 누구에게 줄지 고르고 발급(키는 이때만 보임)·회수 ───── */
@@ -544,10 +563,11 @@
     const emp = $('m-emp').value;
     const people = emp ? r.people.filter(p => p.empId === emp) : r.people;
     const off = d => d.holiday || d.weekday === '토' || d.weekday === '일';
-    const dayHead = r.days.map((d, i) => '<th class="' + (off(d) ? 'off' : '') + '">' + (i + 1) + '<small>' + esc(d.weekday) + '</small></th>').join('');
+    const wk = (d, i) => i > 0 && d.weekday === '월'; // 주가 바뀌는 칸(월요일) 왼쪽에 굵은 선
+    const dayHead = r.days.map((d, i) => '<th class="' + [off(d) ? 'off' : '', wk(d, i) ? 'wk' : ''].filter(Boolean).join(' ') + '">' + (i + 1) + '<small>' + esc(d.weekday) + '</small></th>').join('');
     const cellHtml = (c, i) => {
       const d = r.days[i];
-      const cls = [off(d) ? 'off' : '', c.auto ? 'auto' : '', c.miss ? 'miss' : '', c.leave ? 'leave' : '', d.future ? 'future' : ''].filter(Boolean).join(' ');
+      const cls = [off(d) ? 'off' : '', wk(d, i) ? 'wk' : '', c.auto ? 'auto' : '', c.miss ? 'miss' : '', c.leave ? 'leave' : '', d.future ? 'future' : ''].filter(Boolean).join(' ');
       const tip = c.miss ? '기록 없음 — 눌러서 그날 일별 현황에서 입력' : c.auto ? '체크하지 않아 예정 시각으로 자동 기록' : '';
       return '<td class="' + cls + '" data-date="' + d.date + '"' + (tip ? ' title="' + tip + '"' : '') + '>' + c.lines.map(esc).join('<br>') + '</td>';
     };
@@ -583,7 +603,7 @@
       const what = [x.toIn ? '출근 ' + pair(x.fromIn, x.toIn) : '', x.toOut ? '퇴근 ' + pair(x.fromOut, x.toOut) : ''].filter(Boolean).join('<br>');
       const act = x.state === '대기' && !r.locked
         ? '<div class="fix-act"><input type="time" data-in="' + esc(x.id) + '" value="' + esc(x.toIn) + '"' + (x.toIn ? '' : ' disabled title="출근은 요청하지 않음"') + '>'
-          + '<input type="time" data-out="' + esc(x.id) + '" value="' + esc(x.toOut) + '"' + (x.toOut ? '' : ' disabled title="퇴근은 요청하지 않음"') + '>'
+          + '<input type="time" data-out="' + esc(x.id) + '" value="' + esc(x.toOut === '24:00' ? '00:00' : x.toOut) + '"' + (x.toOut ? ' title="자정 퇴근은 00:00(24:00으로 반영)"' : ' disabled title="퇴근은 요청하지 않음"') + '>'
           + '<button class="btn sm" data-approve="' + esc(x.id) + '">승인</button><button class="btn sm ghost" data-reject="' + esc(x.id) + '">반려</button></div>'
         : '<div class="fix-done">' + esc(x.doneAt ? x.doneAt.slice(5, 16) : '') + (x.memo ? ' · ' + esc(x.memo) : '') + (x.state === '승인' && (x.finalIn !== x.toIn || x.finalOut !== x.toOut) ? ' · 반영 ' + esc([x.finalIn, x.finalOut].filter(Boolean).join('/')) : '') + '</div>';
       return '<div class="fix-item"><div class="fix-head"><b>' + esc(x.name) + '</b> ' + d + ' <span class="badge ' + (FIX_CLS[x.state] || '') + '">' + esc(x.state) + '</span></div>'
@@ -602,12 +622,14 @@
         if (iv && !iv.disabled) p.in = iv.value;
         if (ov && !ov.disabled) p.out = ov.value;
         await call('admin.fixDecide', p);
+        setFixBadge(-1);
         toast('승인하고 기록에 반영했습니다.', 'ok');
       } else {
         const memo = prompt('반려 사유를 적어 주세요. (직원 앱에 보입니다)');
         if (memo === null) return;
         if (!memo.trim()) return toast('반려 사유를 적어야 합니다.', 'err');
         await call('admin.fixDecide', { id: id, decision: 'reject', memo: memo.trim() });
+        setFixBadge(-1);
         toast('반려했습니다.', 'ok');
       }
       report = null;
