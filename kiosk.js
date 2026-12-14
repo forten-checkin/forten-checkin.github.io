@@ -2,7 +2,7 @@
  * 출근/퇴근은 서버가 그날 기록으로 정하고, 필요하면 공기계에서 [출근]/[퇴근] 선택·이른 퇴근 확인을 받음.
  * 대상자가 모두 퇴근을 찍었거나 남은 사람이 휴가 일정이면 21:00 전이라도 카메라·화면 켜 둠을 끔 */
 (function () {
-  const { api, Clock, esc, boardHtml, toast, toMin, pad } = window.Poten;
+  const { api, apiSigned, keyStore, Clock, esc, boardHtml, toast, toMin, pad } = window.Poten;
   const LS = 'potenKiosk.v1';
   const $ = id => document.getElementById(id);
 
@@ -32,7 +32,66 @@
   let flushing = false;
 
   function load() { try { return JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { return null; } }
-  function creds() { return { kioskId: kiosk.kioskId, kioskToken: kiosk.kioskToken }; }
+  /* ───── 공기계 키 ─────
+   * 꺼낼 수 없는 키로 요청마다 서명(서버 verifyKiosk_). 키가 이 태블릿 밖으로 복사되지 않아 집에서 스캔을 보낼 수 없음.
+   * 예전 방식(토큰을 글자 그대로 저장)으로 등록된 공기계는 화면을 열 때 한 번 새 키로 바꾸고(kiosk.rekey) 옛 토큰은 지움 */
+  const keys = keyStore('potenKioskKeys');
+  let kkey = null;
+  let plain = false; // 이 브라우저에 키를 저장할 수 없거나 서버가 아직 예전 버전: 이번에는 토큰 그대로
+  let keyLoading = null;
+  function saveKiosk() { localStorage.setItem(LS, JSON.stringify(kiosk)); }
+  function ensureKey() { return kkey || plain ? Promise.resolve() : keyLoading || (keyLoading = loadKey().finally(() => { keyLoading = null; })); }
+  async function loadKey() {
+    const id = kiosk.kioskId;
+    if (!kiosk.kioskToken) {
+      let k;
+      try { k = await keys.get(id); } // 일시적인 저장소 오류는 통신 끊김처럼: 스캔을 버리지 않고 다시 시도
+      catch (e) { const n = new Error('공기계 키를 읽지 못했습니다. 잠시 후 다시 시도합니다.'); n.network = true; throw n; }
+      if (!k) throw new Error('등록되지 않은 공기계입니다. 저장된 키가 지워졌으니 관리자 키로 다시 등록해 주세요.');
+      kkey = k;
+      return;
+    }
+    const done = k => { kkey = k; delete kiosk.kioskToken; saveKiosk(); };
+    let k, secret;
+    try {
+      // 지난번에 키를 바꾸다 응답을 못 받았으면 서버에는 이미 바뀌어 있을 수 있음 → 저장해 둔 키부터 확인
+      const prev = await keys.get(id);
+      if (prev) {
+        try { await apiSigned('kiosk.status', () => signed('kiosk.status', {}, prev)); return done(prev); }
+        catch (e) { if (!/등록되지 않은 공기계|공기계 인증/.test(e.message)) { e.network = true; throw e; } } // 아직 안 바뀜 → 아래에서 바꿈
+      }
+      secret = keys.newSecret();
+      k = await keys.importKey(secret);
+      await keys.only(id, k);
+      if (!(await keys.get(id))) throw new Error('키 저장 확인 실패');
+    } catch (e) {
+      if (e.network) throw e;
+      plain = true; return;
+    }
+    try { await api('kiosk.rekey', { kioskId: id, kioskToken: kiosk.kioskToken, secret: secret }, 30000); }
+    catch (e) {
+      if (e.network || /등록되지 않은 공기계/.test(e.message)) throw e;
+      plain = true; return; // 서버가 바꾸지 않음 → 이번에는 토큰 그대로, 다음에 열 때 다시
+    }
+    done(k);
+  }
+  /** 서명에 넣는 요청 내용(서버 kioskSubject_와 같아야 함) */
+  function subjectOf(action, d) {
+    if (action === 'scan') return d.frames.map(f => f.text + '@' + f.at).join('|');
+    if (action === 'scan.confirm') return (d.token || '') + '.' + (d.choice || '');
+    return '';
+  }
+  async function signed(action, data, k) {
+    const ts = Clock.now();
+    const sig = (await keys.sign(k, 'kiosk.' + action + '.' + kiosk.kioskId + '.' + subjectOf(action, data) + '.' + ts)).slice(0, 32);
+    return Object.assign({}, data, { kioskId: kiosk.kioskId, kioskTs: ts, kioskSig: sig });
+  }
+  /** 공기계 요청(scan·scan.confirm·kiosk.*) */
+  async function kapi(action, data, timeoutMs) {
+    await ensureKey();
+    if (!kkey) return api(action, Object.assign({}, data, { kioskId: kiosk.kioskId, kioskToken: kiosk.kioskToken }), timeoutMs);
+    return apiSigned(action, () => signed(action, data || {}, kkey), timeoutMs);
+  }
   function loadQueue() { try { const q = JSON.parse(localStorage.getItem(QK) || '[]'); return Array.isArray(q) ? q : []; } catch (e) { return []; } }
   function saveQueue() {
     try { localStorage.setItem(QK, JSON.stringify(queue)); } catch (e) {}
@@ -61,8 +120,8 @@
         let r;
         try {
           r = it.type === 'confirm'
-            ? await api('scan.confirm', Object.assign({ token: it.token, choice: it.choice }, creds()), 30000)
-            : await api('scan', Object.assign({ frames: it.frames }, creds()), 30000);
+            ? await kapi('scan.confirm', { token: it.token, choice: it.choice }, 30000)
+            : await kapi('scan', { frames: it.frames }, 30000);
         } catch (e) {
           if (e.network) break; // 아직 끊김 → 나중에
           queue.shift(); saveQueue();
@@ -92,7 +151,7 @@
       : r.action === 'out' || r.action === 'outChange' ? '퇴근 ' + r.outAt
       : r.action === 'ignoreIn' ? '이미 출근(' + r.inAt + ')' : r.action === 'ignoreOut' ? '이미 퇴근(' + r.outAt + ')' : '처리됨';
     toast('늦게 보낸 기록: ' + r.name + ' ' + what);
-    if (day && day.allDone && (r.action === 'in' || r.action === 'late')) api('kiosk.dispatch', creds(), 60000).catch(() => {});
+    if (day && day.allDone && (r.action === 'in' || r.action === 'late')) kapi('kiosk.dispatch', {}, 60000).catch(() => {});
   }
   window.addEventListener('online', () => { if (queue.length) flushQueue(); });
 
@@ -103,9 +162,15 @@
     const btn = $('s-btn');
     btn.disabled = true; btn.textContent = '등록 중…';
     try {
-      const r = await api('admin.registerKiosk', { adminKey: key, label: $('s-label').value.trim(), ua: navigator.userAgent });
-      kiosk = { kioskId: r.kioskId, kioskToken: r.kioskToken, label: $('s-label').value.trim() || '출근 체크기' };
-      localStorage.setItem(LS, JSON.stringify(kiosk));
+      const secret = keys.newSecret();
+      const k = await keys.importKey(secret);
+      try { await keys.only('pending', k); if (!(await keys.get('pending'))) throw new Error(); }
+      catch (e) { throw new Error('이 브라우저는 공기계 키를 저장할 수 없습니다. 크롬에서 열어 주세요(비공개 모드 안 됨).'); }
+      const r = await api('admin.registerKiosk', { adminKey: key, label: $('s-label').value.trim(), ua: navigator.userAgent, secret: secret });
+      await keys.only(r.kioskId, k);
+      kkey = k; plain = false;
+      kiosk = { kioskId: r.kioskId, label: $('s-label').value.trim() || '출근 체크기' }; // 키 글자는 저장하지 않음
+      saveKiosk();
       try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
       start();
     } catch (e) {
@@ -130,12 +195,12 @@
   async function loadStatus() {
     clearTimeout(statusTimer);
     try {
-      const r = await api('kiosk.status', creds());
+      const r = await kapi('kiosk.status', {});
       day = r.day;
       lastError = '';
     } catch (e) {
       if (/등록되지 않은 공기계/.test(e.message)) {
-        localStorage.removeItem(LS);
+        forgetKiosk();
         alertReset(e.message);
         return;
       }
@@ -143,7 +208,7 @@
     }
     apply();
     // 체크 시간에는 1분, 그 밖에는 5분마다(체크 시작은 tick이 시계로 알아채 바로 불러옴)
-    statusTimer = setTimeout(loadStatus, localState() === 'open' ? 60000 : 300000);
+    statusTimer = setTimeout(loadStatus, !day ? 15000 : localState() === 'open' ? 60000 : 300000);
   }
 
   /** 출퇴근 스캔 시간(07:30~OUT_END). 시험 모드(TEST_IGNORE_WINDOW)는 서버가 알려 준 값 */
@@ -332,7 +397,7 @@
     busy = true;
     showResult('wait', '<div class="big">확인 중…</div>', 0);
     try {
-      const r = await api('scan', Object.assign({ frames: frames }, creds()), 30000);
+      const r = await kapi('scan', { frames: frames }, 30000);
       cool[dev] = Date.now() + 15000;
       handleScanResult(r, dev);
     } catch (e) {
@@ -363,7 +428,7 @@
         + (r.slot ? times('인정 출근', r.slot, '퇴근 예정', r.off) : '<div class="msg">인정 출근 시각은 관리자가 정합니다.</div>'), 3500);
       beep(true);
       // 전원 출근 → 팀룸 발송은 결과를 보여 준 뒤 따로 요청(실패하면 서버가 5분 안에 처리)
-      if (day && day.allDone) api('kiosk.dispatch', creds(), 60000).catch(() => {});
+      if (day && day.allDone) kapi('kiosk.dispatch', {}, 60000).catch(() => {});
     } else if (r.action === 'out' || r.action === 'outChange') {
       const msg = r.action === 'outChange' ? '퇴근 시각을 ' + esc(r.outAt) + '로 바꿨습니다'
         : r.inMissing ? '오늘 출근 기록이 없습니다.<br>관리자에게 출근 시각을 알려 주세요.'
@@ -390,7 +455,7 @@
       if (done) return;
       done = true; clearInterval(timer);
       showResult('wait', '<div class="big">기록 중…</div>', 0);
-      try { handleScanResult(await api('scan.confirm', Object.assign({ token: r.token, choice: choice }, creds()), 30000), dev); }
+      try { handleScanResult(await kapi('scan.confirm', { token: r.token, choice: choice }, 30000), dev); }
       catch (e) {
         if (e.network) {
           enqueue({ type: 'confirm', token: r.token, choice: choice, at: Clock.now() });
@@ -431,7 +496,7 @@
         finish();
         if (b.dataset.ch !== 'out') { showResult('info', '<div class="big">취소했습니다</div>', 2000); return; }
         showResult('wait', '<div class="big">기록 중…</div>', 0);
-        try { handleScanResult(await api('scan.confirm', Object.assign({ token: r.token, choice: 'out' }, creds()), 30000), dev); }
+        try { handleScanResult(await kapi('scan.confirm', { token: r.token, choice: 'out' }, 30000), dev); }
         catch (e) {
           if (e.network) {
             enqueue({ type: 'confirm', token: r.token, choice: 'out', at: Clock.now() });
@@ -507,10 +572,11 @@
     const t = Date.now();
     taps = taps.filter(x => t - x < 1200).concat(t);
     if (taps.length >= 3 && window.confirm('이 기기의 출근 체크기 등록 정보를 지울까요?\n(다시 쓰려면 관리자 키로 재등록해야 합니다)')) {
-      localStorage.removeItem(LS);
-      location.reload();
+      forgetKiosk().finally(() => location.reload());
     }
   });
+
+  function forgetKiosk() { localStorage.removeItem(LS); kkey = null; plain = false; return keys.clear().catch(() => {}); }
 
   function alertReset(msg) {
     stopCamera();

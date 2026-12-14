@@ -1,6 +1,6 @@
 /* 개인 휴대폰 화면: 등록 + 2초마다 바뀌는 실시간 출퇴근 QR (출근 전엔 출근용, 출근 뒤엔 퇴근용으로 같은 QR) */
 (function () {
-  const { api, Clock, esc, boardHtml, qrSvg, toast, toMin, pad, dateKo } = window.Poten;
+  const { api, apiSigned, keyStore, Clock, esc, boardHtml, qrSvg, toast, toMin, pad, dateKo } = window.Poten;
   const LS = 'potenCheckinDevice.v1';
   const LAST = 'potenCheckinLast.v1'; // 마지막 서버 응답(앱을 열자마자 보여 주려고)
   const STEP_MS = 2000; // 서버 Code.gs의 QR_STEP_MS와 같아야 함
@@ -23,37 +23,11 @@
   /* ───── 기기 키 ─────
    * 브라우저가 꺼내 주지 않는 키(CryptoKey, extractable:false)로 IndexedDB에 보관.
    * 이 휴대폰 안에서 QR 서명에만 쓸 수 있고, 키 값을 읽어 다른 폰으로 옮길 수 없음(예전에는 localStorage에 글자 그대로 저장) */
-  const KEYDB = 'potenCheckinKeys', KEYSTORE = 'keys';
   let hkey = null;   // 이 폰의 기기 키
   let keyErr = '';
-  function idb(mode, fn) {
-    return new Promise((resolve, reject) => {
-      if (!window.indexedDB) return reject(new Error('no indexedDB'));
-      const o = indexedDB.open(KEYDB, 1);
-      o.onupgradeneeded = () => o.result.createObjectStore(KEYSTORE);
-      o.onerror = () => reject(o.error);
-      o.onsuccess = () => {
-        const db = o.result;
-        let rq;
-        try {
-          const tx = db.transaction(KEYSTORE, mode);
-          rq = fn(tx.objectStore(KEYSTORE));
-          tx.oncomplete = () => { db.close(); resolve(rq && rq.result); };
-          tx.onerror = tx.onabort = () => { db.close(); reject(tx.error); };
-        } catch (e) { db.close(); reject(e); }
-      };
-    });
-  }
-  const keyGet = id => idb('readonly', st => st.get(id));
-  const keyOnly = (id, k) => idb('readwrite', st => { st.clear(); return st.put(k, id); }); // 한 폰에 키 하나
-  const keyClear = () => idb('readwrite', st => st.clear());
-  function importKey(secretHex) {
-    return crypto.subtle.importKey('raw', new TextEncoder().encode(secretHex), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  }
-  async function sign(msg) {
-    const sig = await crypto.subtle.sign('HMAC', hkey, new TextEncoder().encode(msg));
-    return Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, '0')).join('');
-  }
+  const keys = keyStore('potenCheckinKeys');
+  const keyGet = keys.get, keyOnly = keys.only, keyClear = keys.clear, importKey = keys.importKey;
+  const sign = msg => keys.sign(hkey, msg);
   /** 앱을 열 때 키 불러오기. 예전 방식(글자 그대로 저장)으로 등록된 폰은 꺼낼 수 없는 키로 옮기고 글자는 지움 */
   async function loadKey() {
     keyErr = '';
@@ -75,6 +49,8 @@
       keyErr = '출근 키를 불러오지 못했습니다. 앱을 완전히 닫았다가 다시 열어 주세요.';
     }
   }
+  let keyLoading = null;
+  function ensureKey() { return keyLoading || (keyLoading = loadKey().finally(() => { keyLoading = null; })); }
   /** 등록 해제·키 분실: 이 폰의 등록 정보를 지우고 등록 화면으로 */
   function forget(msg) {
     localStorage.removeItem(LS);
@@ -143,8 +119,7 @@
     const btn = $('reg-btn');
     btn.disabled = true; btn.textContent = '등록 중…';
     try {
-      const bytes = crypto.getRandomValues(new Uint8Array(32));
-      const secret = Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+      const secret = keys.newSecret();
       // 키를 안전하게 저장할 수 있는 브라우저인지 먼저 확인(코드를 쓰기 전에)
       const k = await importKey(secret);
       try { await keyOnly('pending', k); if (!(await keyGet('pending'))) throw new Error(); }
@@ -180,7 +155,7 @@
       if (c && c.deviceId === cred.deviceId && c.info && c.info.day && (c.info.day.test || c.info.day.date === p.y + '-' + pad(p.m) + '-' + pad(p.d))) info = c.info;
     } catch (e) { /* 무시 */ }
     render();
-    if (!hkey) loadKey().then(() => { if (cred) { qrStep = -1; render(); } });
+    if (!hkey) ensureKey().then(() => { if (cred) { qrStep = -1; render(); } });
     refresh();
   }
 
@@ -190,7 +165,10 @@
     if (!cred) return;
     fetching = true; lastTry = Date.now();
     try {
-      const r = await api('me', { deviceId: cred.deviceId });
+      if (!hkey) await ensureKey();
+      if (!cred) return;
+      if (!hkey) throw new Error(keyErr || '출근 키를 불러오지 못했습니다.');
+      const r = await apiSigned('me', () => signFor('me', 'today'));
       if (!cred) return;
       if (!r.registered) {
         forget('등록이 해제된 휴대폰입니다. 관리자에게 새 코드를 받아 다시 등록해 주세요.');

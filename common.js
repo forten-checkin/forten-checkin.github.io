@@ -18,8 +18,8 @@
       });
       let j;
       try { j = await res.json(); } catch (e) { const n = new Error('서버 응답을 읽지 못했습니다. 잠시 후 다시 시도해 주세요.'); n.network = true; throw n; }
-      if (!j.ok) throw new Error(j.error || '요청을 처리하지 못했습니다.');
       if (j.serverNow) Clock.sync(j.serverNow, sentAt);
+      if (!j.ok) throw new Error(j.error || '요청을 처리하지 못했습니다.');
       return j;
     } catch (e) {
       // network: 통신 문제(서버가 판정한 오류가 아님) → 공기계는 저장해 두었다가 다시 보냄
@@ -30,6 +30,43 @@
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  /** 서명 요청: 기기 시계가 틀려 거부되면(오류 응답으로 시계를 맞춘 뒤) 새로 서명해 한 번 더. make는 서명을 넣은 요청 내용을 만드는 함수 */
+  async function apiSigned(action, make, timeoutMs) {
+    try { return await api(action, await make(), timeoutMs); }
+    catch (e) { if (!/시각이 맞지 않습니다/.test(e.message)) throw e; return api(action, await make(), timeoutMs); }
+  }
+
+  /* 기기 키 보관함(휴대폰·공기계): 브라우저가 꺼내 주지 않는 키(CryptoKey, extractable:false)로 IndexedDB에.
+   * 그 기기 안에서 서명에만 쓸 수 있고, 키 값을 읽어 다른 기기로 옮길 수 없음 */
+  function keyStore(dbName) {
+    const STORE = 'keys';
+    const idb = (mode, fn) => new Promise((resolve, reject) => {
+      if (!window.indexedDB) return reject(new Error('no indexedDB'));
+      const o = indexedDB.open(dbName, 1);
+      o.onupgradeneeded = () => o.result.createObjectStore(STORE);
+      o.onerror = () => reject(o.error);
+      o.onsuccess = () => {
+        const db = o.result;
+        let rq;
+        try {
+          const tx = db.transaction(STORE, mode);
+          rq = fn(tx.objectStore(STORE));
+          tx.oncomplete = () => { db.close(); resolve(rq && rq.result); };
+          tx.onerror = tx.onabort = () => { db.close(); reject(tx.error); };
+        } catch (e) { db.close(); reject(e); }
+      };
+    });
+    const hex = bytes => Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+    return {
+      get: id => idb('readonly', st => st.get(id)),
+      only: (id, k) => idb('readwrite', st => { st.clear(); return st.put(k, id); }), // 한 기기에 키 하나
+      clear: () => idb('readwrite', st => st.clear()),
+      importKey: secretHex => crypto.subtle.importKey('raw', new TextEncoder().encode(secretHex), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']),
+      newSecret: () => hex(crypto.getRandomValues(new Uint8Array(32))),
+      sign: async (k, msg) => hex(new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(msg)))),
+    };
   }
 
   /* 서버 시각 기준으로 맞춘 시계 (휴대폰 시계가 조금 틀려도 QR이 맞게 생성되도록) */
@@ -182,5 +219,5 @@
     if (n) n.hidden = i.value !== '00:00';
   });
 
-  window.Poten = { api, Clock, pad, esc, toMin, dateKo, boardHtml, qrSvg, toast, configured, configBanner, CFG };
+  window.Poten = { api, apiSigned, keyStore, Clock, pad, esc, toMin, dateKo, boardHtml, qrSvg, toast, configured, configBanner, CFG };
 })();
