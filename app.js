@@ -1,6 +1,6 @@
 /* 개인 휴대폰 화면: 등록 + 2초마다 바뀌는 실시간 출퇴근 QR (출근 전엔 출근용, 출근 뒤엔 퇴근용으로 같은 QR) */
 (function () {
-  const { api, Clock, esc, boardHtml, qrSvg, toast, toMin, pad } = window.Poten;
+  const { api, Clock, esc, boardHtml, qrSvg, toast, toMin, pad, dateKo } = window.Poten;
   const LS = 'potenCheckinDevice.v1';
   const LAST = 'potenCheckinLast.v1'; // 마지막 서버 응답(앱을 열자마자 보여 주려고)
   const STEP_MS = 2000; // 서버 Code.gs의 QR_STEP_MS와 같아야 함
@@ -271,7 +271,7 @@
       h += me && me.inAt ? big('체크 시간이 지났습니다', '출근 ' + esc(me.inAt) + ' · 퇴근 기록이 없으면 관리자에게 알려 주세요')
         : big('체크 시간이 지났습니다', '관리자에게 수동 입력을 요청해 주세요');
     } else if (m === 'none') {
-      h += big('오늘은 체크하지 않아도 됩니다', esc(info.reason));
+      h += (day && !day.scanDay ? '<p class="state-date">' + esc(dateKo(day.date, day.weekday)) + '</p>' : '') + big('오늘은 체크하지 않아도 됩니다', esc(info.reason));
     } else {
       h += big('불러오는 중…');
     }
@@ -281,6 +281,7 @@
     const again = $('again');
     if (again) again.onclick = () => { showAgain = true; render(); setTimeout(() => { showAgain = false; render(); }, 3 * 60000); };
     if (m === 'qr') tickQR();
+    $('board').hidden = !!(day && !day.scanDay && m === 'none'); // 체크 없는 날: 위 안내와 같은 말이라 날짜 카드는 숨김
     $('board').innerHTML = day ? boardHtml(day, { me: cred.empId || (info.me && info.me.empId) }) +'<div class="updated">' + Clock.hm() + ' 기준</div>' : '<div class="empty">' + (offlineMsg ? '현황을 불러오지 못했습니다.' : '불러오는 중…') + '</div>';
   }
 

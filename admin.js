@@ -256,12 +256,12 @@
   }
 
   function renderWebhook(ov) {
-    $('wh-now').innerHTML = ov.webhookSet ? '현재 연결: <code>' + esc(ov.webhookMasked || '저장됨') + '</code>' : '<span style="color:var(--missing)">아직 연결되지 않았습니다.</span>';
+    $('wh-now').innerHTML = ov.webhookSet ? '현재 연결<code title="' + esc(ov.webhookMasked || '') + '">' + esc(ov.webhookMasked || '저장됨') + '</code>' : '<span class="off">아직 연결되지 않았습니다.</span>';
     if (ov.telegram) renderTelegram(ov.telegram);
   }
 
   function renderTelegram(t) {
-    $('tg-now').innerHTML = t.linked ? '현재 연결: <code>@' + esc(t.bot) + '</code>'
+    $('tg-now').innerHTML = t.linked ? '현재 연결<code>@' + esc(t.bot) + '</code>'
       : t.link ? '마지막 단계입니다. 관리자 본인의 텔레그램에서 <a href="' + esc(t.link) + '" target="_blank" rel="noopener"><b>이 링크</b></a>를 열고 [시작]을 눌러 주세요. 연결되면 텔레그램으로 알려 드립니다.'
       : '<span style="color:var(--missing)">아직 연결되지 않았습니다.</span>';
   }
@@ -282,17 +282,19 @@
     if (!overview) return;
     $('dev-list').innerHTML = overview.employees.map(e => {
       const d = e.device;
-      return '<div class="dev-row"><div><b>' + esc(e.name) + '</b> <span class="meta">' + esc(e.empId) + '</span><div class="meta">'
-        + (d ? '등록됨 · ' + esc(d.registeredAt) + ' · ' + esc(shortUa(d.info)) : '<span style="color:var(--missing)">미등록</span>') + '</div></div>'
+      return '<div class="dev-row"><div><b>' + esc(e.name) + '</b> <span class="meta">' + esc(e.empId) + '</span><div class="meta line">'
+        + (d ? ['등록됨', shortAt(d.registeredAt), shortUa(d.info)].filter(Boolean).map(esc).join(' · ') : '<span style="color:var(--missing)">미등록</span>') + '</div></div>'
         + '<div class="acts"><button class="btn sm' + (d ? ' ghost' : '') + '" data-reg="' + esc(e.empId) + '" data-name="' + esc(e.name) + '">' + (d ? '재등록 QR' : '등록 QR') + '</button>'
         + (d ? '<button class="btn sm danger" data-revoke="' + esc(d.deviceId) + '" data-name="' + esc(e.name) + '">해제</button>' : '') + '</div></div>';
     }).join('');
     $('kiosk-list').innerHTML = overview.kiosks.length ? overview.kiosks.map(k =>
-      '<div class="dev-row"><div><b>' + esc(k.label) + '</b><div class="meta">' + esc(k.deviceId) + ' · ' + esc(k.registeredAt) + '</div></div>'
+      '<div class="dev-row"><div><b>' + esc(k.label) + '</b><div class="meta line">' + esc(k.deviceId) + ' · ' + esc(shortAt(k.registeredAt)) + '</div></div>'
       + '<div class="acts"><button class="btn sm danger" data-revoke="' + esc(k.deviceId) + '" data-name="' + esc(k.label) + '">해제</button></div></div>'
     ).join('') : '<div class="empty">등록된 공기계가 없습니다.</div>';
   }
 
+  /** 2026-12-08 10:05:23 → 26.12.08 10:05 */
+  function shortAt(t) { const m = String(t || '').match(/^\d\d(\d\d)-(\d\d)-(\d\d)[ T](\d\d:\d\d)/); return m ? m[1] + '.' + m[2] + '.' + m[3] + ' ' + m[4] : String(t || ''); }
   function shortUa(ua) {
     ua = String(ua || '');
     if (/iPhone/.test(ua)) return '아이폰';

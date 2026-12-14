@@ -1,5 +1,5 @@
 /* 내 출퇴근 기록(월별)·정정 요청·이상 없음 확인 — 휴대폰 앱(app.js)과 PC '내 근무기록'(record.js)이 함께 씀.
- * 화면에 mm-title·mm-nav·mm-prev·mm-next·mm-body(·mm-open)와 정정 요청 창(m-fix, fx-*)이 있어야 함.
+ * 화면에 mm-nav(‹ mm-prev · mm-ym · mm-next ›)·mm-body(·mm-open)와 정정 요청 창(m-fix, fx-*)이 있어야 함.
  * opt.auth(kind, subject) → 요청에 붙일 인증 값(휴대폰: 기기 키 서명 / PC: 이메일 로그인 세션)
  * opt.baseYm() → 이번 달, opt.ready() → 요청 못 하면 안내 문구, opt.onConfirmed() → 이상 없음 확인 뒤 */
 (function () {
@@ -18,7 +18,7 @@
       if (notReady) { body.innerHTML = '<div class="notice err">' + esc(notReady) + '</div>'; return; }
       if (resetBase) mmBase = '';
       mmYm = ym; mmBase = mmBase || opt.baseYm();
-      $('mm-title').textContent = Number(ym.slice(5, 7)) + '월 내 출퇴근 기록';
+      $('mm-ym').textContent = ym.slice(0, 4) + '년 ' + Number(ym.slice(5, 7)) + '월';
       $('mm-nav').hidden = false;
       $('mm-next').disabled = ym >= mmBase;
       body.innerHTML = '<div class="empty">불러오는 중…</div>';
