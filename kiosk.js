@@ -151,7 +151,7 @@
     if (!day || !day.scanDay) return 'none';
     if (day.test) return day.kioskOpen ? 'open' : day.windowState;
     const now = Clock.minutes();
-    return now < toMin(day.scanStart) ? 'before' : now > toMin(day.outEnd || '21:00') ? 'after' : 'open';
+    return now < toMin(day.kioskFrom || day.scanStart) ? 'before' : now > toMin(day.kioskTo || day.outEnd || '21:00') ? 'after' : 'open';
   }
 
   function apply() {
@@ -175,7 +175,7 @@
     else if (!day) msg = '불러오는 중…';
     else if (!day.scanDay) msg = esc(day.reason || '오늘은 탄력근무 출근 체크가 없습니다.') + '<br>체크일이 되면 자동으로 켜집니다.';
     else if (day.outAllDone) msg = '오늘 출퇴근 체크가 모두 끝났습니다.<br>수고하셨습니다.';
-    else if (st === 'before') msg = esc(day.scanStart) + '에 출퇴근 체크가 시작됩니다.';
+    else if (st === 'before') msg = (day.night && !day.morning ? '오늘은 15시 근무일입니다.<br>' : '') + esc(day.kioskFrom || day.scanStart) + '에 출퇴근 체크가 시작됩니다.';
     else if (st === 'after') msg = '오늘 출퇴근 체크 시간이 끝났습니다.<br>빠진 기록은 관리자에게 알려 주세요.';
     if (lastError && day) msg += '<br><small>' + esc(lastError) + '</small>';
     $('sb-msg').innerHTML = msg;
@@ -200,13 +200,18 @@
     if (active && day) {
       const nowM = Clock.minutes(), inLeft = toMin(day.scanEnd) - nowM;
       const ppl = day.people || [], arrived = ppl.filter(x => x.arrived).length, out = ppl.filter(x => x.out).length;
-      $('k-left').textContent = (inLeft >= 0 ? '출근 ' + day.scanEnd + '까지' + (inLeft <= 30 ? ' (' + inLeft + '분 남음)' : '') + ' · 아직 ' + day.remaining + '명'
-        : '출근 ' + arrived + '명 · 퇴근 ' + out + '명 · ' + (day.outEnd || '21:00') + '까지');
+      const nightNow = day.night && (!day.morning || nowM >= toMin(day.nightScanStart));
+      const nLeft = nightNow ? toMin(day.nightStart) - nowM : -1;
+      $('k-left').textContent = nightNow
+        ? (nLeft >= 0 ? '15시 근무 출근 ' + day.nightStart + '까지' + (nLeft <= 30 ? ' (' + nLeft + '분 남음)' : '') + ' · 아직 ' + day.nightRemaining + '명'
+          : '15시 근무 퇴근 24:00은 찍지 않아도 됩니다 · ' + (day.kioskTo || '') + '까지')
+        : (inLeft >= 0 ? '출근 ' + day.scanEnd + '까지' + (inLeft <= 30 ? ' (' + inLeft + '분 남음)' : '') + ' · 아직 ' + day.remaining + '명'
+          : '출근 ' + arrived + '명 · 퇴근 ' + out + '명 · ' + (day.kioskTo || day.outEnd || '21:00') + '까지');
     }
     // 화면 켜 둠은 실제 출퇴근 시간(07:30~OUT_END)에만, 모두 퇴근했으면 풀어 기기 설정(10분) 뒤 꺼지게.
     // 시험 모드(TEST_IGNORE_WINDOW=Y)여도 실제 시각으로 판단(퇴근 뒤 밤새 켜져 배터리가 방전된 적 있음 2026-12-07)
     const nowMin = Clock.minutes();
-    const keepOn = !!(day && day.scanDay && !day.outAllDone && nowMin >= toMin(day.scanStart) && nowMin <= toMin(day.outEnd || '21:00'));
+    const keepOn = !!(day && day.scanDay && !day.outAllDone && nowMin >= toMin(day.kioskFrom || day.scanStart) && nowMin <= toMin(day.kioskTo || day.outEnd || '21:00'));
     if (keepOn && !wakeLock && !document.hidden) requestWakeLock();
     else if (!keepOn && wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
   }

@@ -350,3 +350,13 @@ body.deputy [data-act="delete"] { display: none; }
 .pc-record .foot .linkbtn { display: inline; margin: 0; padding: 4px; }
 .review-banner.static { cursor: default; }
 @media (min-width: 760px) { .pc-record #my-month { padding: 24px 28px; } }
+
+/* 15시 근무(3단계): 전체 근무일 현황 묶음, 관리자 근무조 표시(누르면 근무 바꾸기) */
+.board-group { margin: 14px 2px 2px; padding-bottom: 6px; border-bottom: 1px solid var(--line-strong); font-size: 14px; font-weight: 700; color: var(--ink); }
+.board-group small { font-weight: 500; color: var(--sub); margin-left: 4px; }
+.board-group + .board-list .row:first-child { border-top: 0; }
+.who button.tag.shift { border: 1px solid var(--btn-line); background: #fff; color: var(--ink); cursor: pointer; font: inherit; font-size: 12px; font-weight: 700; padding: 0 6px; border-radius: 4px; }
+.who button.tag.shift:hover { background: #f7f6f3; }
+.who button.tag.shift.changed { border-color: var(--primary); color: var(--primary); }
+.reason-picks.two { grid-template-columns: 1fr 1fr; }
+#m-shift .linkbtn { display: block; margin: 10px auto 0; color: var(--danger-ink); }

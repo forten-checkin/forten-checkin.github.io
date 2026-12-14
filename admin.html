@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="style.css?v=2612141257">
+<link rel="stylesheet" href="style.css?v=2612141334">
 <title>포텐 출근 · 관리자</title>
 </head>
 <body>
@@ -34,7 +34,7 @@
     <div data-pane="day">
       <div class="toolbar split">
         <div class="tb"><input type="date" id="d-date" aria-label="날짜"><button class="btn sm ghost fit" id="d-load">조회</button></div>
-        <div class="tb tb-end"><button class="btn sm" id="d-add">출근 입력</button><button class="btn sm ghost" id="d-add-out">퇴근 입력</button></div>
+        <div class="tb tb-end"><button class="btn sm" id="d-add">출근 입력</button><button class="btn sm ghost" id="d-add-out">퇴근 입력</button><button class="btn sm ghost" id="d-shift">근무 바꾸기</button></div>
       </div>
       <div class="card send-card" id="send-panel" hidden></div>
       <div class="card" id="d-board"></div>
@@ -139,6 +139,22 @@
   </div>
 </div>
 
+<!-- 근무 바꾸기(개인 근무 예외): 그날 그 사람만 주간/15시 근무로 -->
+<div class="modal" id="m-shift" hidden>
+  <div class="card">
+    <h2 id="sh-title">근무 바꾸기</h2>
+    <label class="field"><span>날짜</span><input type="date" id="sh-date"></label>
+    <label class="field"><span>직원</span><select id="sh-emp"></select></label>
+    <div class="field"><span>근무</span>
+      <div class="reason-picks two" id="sh-picks"><button type="button" data-s="day">주간</button><button type="button" data-s="night">15시 근무</button></div>
+    </div>
+    <label class="field"><span>사유 (선택)</span><input id="sh-memo" placeholder="예: 외부 일정, 근무 교대" maxlength="60"></label>
+    <p class="muted" id="sh-help">그날 그 사람만 바뀝니다. 휴가시스템 근무일정은 그대로입니다.</p>
+    <div class="fx-btns"><button class="btn ghost" id="sh-cancel">취소</button><button class="btn" id="sh-save">저장</button></div>
+    <button class="linkbtn" id="sh-remove" hidden>바꾼 근무 지우기(원래 근무로)</button>
+  </div>
+</div>
+
 <!-- 퇴근 입력 모달 -->
 <div class="modal" id="m-out" hidden>
   <div class="card">
@@ -152,9 +168,9 @@
   </div>
 </div>
 
-<script src="config.js?v=2612141257"></script>
-<script src="vendor/qrcode.js?v=2612141257"></script>
-<script src="common.js?v=2612141257"></script>
-<script src="admin.js?v=2612141257"></script>
+<script src="config.js?v=2612141334"></script>
+<script src="vendor/qrcode.js?v=2612141334"></script>
+<script src="common.js?v=2612141334"></script>
+<script src="admin.js?v=2612141334"></script>
 </body>
 </html>

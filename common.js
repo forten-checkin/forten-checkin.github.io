@@ -72,18 +72,31 @@
     opts = opts || {};
     if (!day) return '';
     let h = '<div class="board-head"><div class="board-date">' + esc(dateKo(day.date, day.weekday)) + '</div>';
-    if (day.scanDay) h += '<div class="board-sub">' + esc(day.dayType) + ' · 출근 ' + esc(day.scanStart) + '~' + esc(day.scanEnd) + (day.outEnd ? ' · 퇴근 ~' + esc(day.outEnd) : '') + '</div>';
+    if (day.scanDay) {
+      const sub = [esc(day.dayType || '')];
+      if (day.morning !== false) sub.push((day.night ? '주간 ' : '') + '출근 ' + esc(day.scanStart) + '~' + esc(day.scanEnd) + (day.outEnd ? ' · 퇴근 ~' + esc(day.outEnd) : ''));
+      if (day.night) sub.push('15시 근무 ' + esc(day.nightStart) + ' 출근 · 퇴근 ' + esc(day.nightEnd));
+      h += '<div class="board-sub">' + sub.filter(Boolean).join(' · ') + '</div>';
+    }
     h += '</div>';
     if (day.test) h += '<div class="notice warn">테스트 모드로 동작 중입니다 (출근설정의 TEST_DATE)</div>';
     if (!day.scanDay) return h + '<div class="empty">' + esc(day.reason || '오늘은 탄력근무 출근 체크가 없습니다.') + '</div>';
 
     const cnt = { done: 0, pending: 0, leave: 0 };
     day.people.forEach(p => { cnt[p.status] = (cnt[p.status] || 0) + 1; });
-    h += '<div class="board-sum"><span class="c-done">출근 <b>' + cnt.done + '</b></span><span class="' + (day.windowState === 'after' && cnt.pending ? 'c-missing">' : 'c-pending">') + (day.windowState === 'after' ? '미체크' : '대기') + ' <b>' + cnt.pending + '</b></span><span class="c-leave">휴가 <b>' + cnt.leave + '</b></span></div>';
+    // 미체크: 사람마다 자기 근무조의 출근 마감(주간 10:05, 15시 근무 15:00)이 지났는지(inState)
+    const late = p => p.status === 'pending' && (p.inState || day.windowState) === 'after';
+    const nLate = day.people.filter(late).length;
+    h += '<div class="board-sum"><span class="c-done">출근 <b>' + cnt.done + '</b></span><span class="' + (nLate ? 'c-missing">' : 'c-pending">') + (nLate && nLate === cnt.pending ? '미체크' : '대기') + ' <b>' + cnt.pending + '</b></span><span class="c-leave">휴가 <b>' + cnt.leave + '</b></span></div>';
+    // 전체 근무일(주간·15시가 같이 있는 날)은 두 묶음으로
+    const both = day.people.some(p => p.shift === 'night') && day.people.some(p => p.shift !== 'night');
+    const groups = both ? [['주간', day.people.filter(p => p.shift !== 'night')], ['15시 근무', day.people.filter(p => p.shift === 'night')]] : [['', day.people]];
+    groups.forEach(([title, list]) => {
+    if (title) h += '<div class="board-group">' + title + ' <small>' + list.length + '명</small></div>';
     h += '<ul class="board-list">';
-    day.people.forEach(p => {
+    list.forEach(p => {
       let st = p.status;
-      if (st === 'pending' && day.windowState === 'after') st = 'missing';
+      if (late(p)) st = 'missing';
       const s = STATUS[st];
       const mine = opts.me && p.empId === opts.me;
       h += '<li class="row ' + s.cls + (mine ? ' me' : '') + '">';
@@ -91,6 +104,9 @@
       if (p.leave) h += '<span class="note">' + esc(p.leave) + '</span>';
       if (p.leavePending) h += '<span class="note pend">' + esc(p.leavePending) + '</span>';
       if (p.kind === '수동') h += '<span class="tag">수동</span>';
+      // 관리자: 15시 근무가 있는 날·근무 예외는 근무조 표시(누르면 근무 바꾸기). 공개 화면: 근무 예외만 '근무 변경'
+      if (opts.admin && (day.night || p.shiftFrom === '예외')) h += '<button type="button" class="tag shift' + (p.shiftFrom === '예외' ? ' changed' : '') + '" data-act="shift" data-emp="' + esc(p.empId) + '" data-name="' + esc(p.name) + '" data-shift="' + esc(p.shift || 'day') + '" data-ex="' + (p.shiftFrom === '예외' ? '1' : '') + '" title="근무 바꾸기' + (p.shiftNote ? ' · ' + esc(p.shiftNote) : '') + '">' + (p.shift === 'night' ? '15시' : '주간') + (p.shiftFrom === '예외' ? ' · 변경' : p.shiftFrom === '휴가 신청' ? ' · 신청' : '') + '</button>';
+      else if (!opts.admin && p.shiftChanged) h += '<span class="tag">근무 변경</span>';
       if (p.out || p.outAt) h += '<span class="tag out">퇴근</span>';
       if (opts.admin) h += adminInOut(p);
       h += '</div>';
@@ -109,7 +125,9 @@
       }
       h += '</li>';
     });
-    return h + '</ul>';
+    h += '</ul>';
+    });
+    return h;
   }
 
   /** 관리자 화면 한 줄: 실제 출근·퇴근 시각과 지각·조퇴·연장·미체크 표시 */
@@ -122,7 +140,7 @@
     if (p.overMin > 0) flags.push('<span class="flag">예정 이후 ' + p.overMin + '분</span>');
     if (p.outMissing) flags.push('<span class="flag bad">퇴근 미체크 → 자동 ' + esc(p.outPlan) + '</span>');
     if (!p.inAt && !p.outAt && !flags.length) return p.memo ? '<span class="note">' + esc(p.memo) + '</span>' : '';
-    const out = p.outAt ? esc(p.outAt) + (p.outKind === '수동' ? '(수동)' : '') : '-';
+    const out = p.outAt ? esc(p.outAt) + (p.outKind === '수동' ? '(수동)' : '') : p.outAuto ? esc(p.outAuto) + ' 자동' : '-';
     return '<span class="note">출근 ' + esc(p.inAt || '-') + (p.kind === '수동' ? '(수동)' : '') + ' · 퇴근 ' + out + (p.memo ? ' · ' + esc(p.memo) : '') + '</span>' + flags.join('');
   }
 

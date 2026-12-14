@@ -55,7 +55,8 @@
           if (x.inMissing) { cnt.miss++; tags.push('<span class="flag bad">출근 미체크</span>'); }
           if (!x.inAt && !x.outAt && x.status === 'pending' && x.date < r.today) { cnt.miss++; tags.push('<span class="flag bad">미체크</span>'); }
           if (x.kind === '수동' || x.outKind === '수동') tags.push('<span class="flag">관리자 입력</span>');
-          if (x.inAt || x.outAt) times = (x.inAt || '-') + ' → ' + (x.outAt || (x.outMissing ? '(' + x.outPlan + ')' : '-'));
+          if (x.shift === 'night') tags.push('<span class="flag">15시 근무</span>');
+          if (x.inAt || x.outAt) times = (x.inAt || '-') + ' → ' + (x.outAt || (x.outMissing ? '(' + x.outPlan + ')' : x.outAuto || '-'));
         }
         const d = Number(x.date.slice(5, 7)) + '/' + Number(x.date.slice(8, 10)) + '(' + esc(x.weekday) + ')';
         const fx = (rv.fixes || []).filter(f => f.date === x.date).pop();
@@ -86,7 +87,7 @@
       const pend = fixes.find(f => f.state === '대기');
       const last = fixes.filter(f => f.state !== '대기').pop();
       $('fx-title').textContent = dateKoShort(date) + ' 정정 요청';
-      const outNow = x.outAt || (x.outMissing ? x.outPlan + ' (자동)' : '');
+      const outNow = x.outAt || (x.outMissing ? x.outPlan + ' (자동)' : x.outAuto ? x.outAuto + ' (15시 근무 자동)' : '');
       $('fx-now').innerHTML = '<span>지금 기록</span><b>출근 ' + esc(x.inAt || '없음') + '</b><b>퇴근 ' + esc(outNow || '없음') + '</b>';
       $('fx-in').value = pend && pend.toIn ? pend.toIn : (x.inAt || '');
       $('fx-out').value = pend && pend.toOut ? pend.toOut : (x.outAt || '');

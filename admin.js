@@ -81,7 +81,9 @@
       el.innerHTML = '<div class="notice err">' + esc(e.message) + '</div>';
     }
   }
+  let curDay = null; // 일별 현황에 보고 있는 날(근무조 등)
   function renderDay(r) {
+    curDay = r.day;
     dayEmployees = r.employees;
     curSend = r.send;
     renderSend(r.send);
@@ -140,12 +142,14 @@
   $('d-date').onchange = loadDay;
   $('d-add').onclick = () => openManual('');
   $('d-add-out').onclick = () => openOut('', '', '');
+  $('d-shift').onclick = () => openShift('', '', '', false);
 
   $('d-board').addEventListener('click', async e => {
     const b = e.target.closest('button[data-act]');
     if (!b) return;
     if (b.dataset.act === 'manual') openManual(b.dataset.emp);
     if (b.dataset.act === 'out') openOut(b.dataset.emp, b.dataset.name, b.dataset.out);
+    if (b.dataset.act === 'shift') openShift(b.dataset.emp, b.dataset.name, b.dataset.shift, !!b.dataset.ex);
     if (b.dataset.act === 'adjust') openManual(b.dataset.emp, { recordId: b.dataset.rec, slot: b.dataset.slot, off: b.dataset.off, name: b.dataset.name });
     if (b.dataset.act === 'delete') {
       const sent = curSend && curSend.sent;
@@ -154,6 +158,37 @@
       catch (err) { toast(err.message, 'err'); loadDay(); }
     }
   });
+
+  /* ───── 근무 바꾸기(개인 근무 예외, 3단계) ───── */
+  let shiftPick = '';
+  function setShift(v) { shiftPick = v; $('sh-picks').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === v)); }
+  function openShift(empId, name, cur, isEx) {
+    const emps = dayEmployees.length ? dayEmployees : (overview ? overview.employees : []);
+    $('sh-emp').innerHTML = emps.map(e => '<option value="' + esc(e.empId) + '">' + esc(e.name) + '</option>').join('');
+    if (empId) $('sh-emp').value = empId;
+    $('sh-date').value = $('d-date').value || todayStr();
+    $('sh-title').textContent = (name ? name + '님 ' : '') + '근무 바꾸기';
+    // 지금 근무의 반대를 골라 둠(바꾸려고 연 것이라). 근무 예외면 그대로 보여 줌
+    setShift(cur ? (isEx ? cur : cur === 'night' ? 'day' : 'night') : '');
+    $('sh-memo').value = '';
+    $('sh-remove').hidden = !isEx;
+    $('m-shift').hidden = false;
+  }
+  $('sh-picks').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (b) setShift(b.dataset.s); });
+  $('sh-cancel').onclick = () => { $('m-shift').hidden = true; };
+  async function saveShift(op) {
+    if (op !== 'remove' && !shiftPick) return toast('근무를 골라 주세요.', 'err');
+    const btn = $('sh-save'); btn.disabled = true;
+    try {
+      await call('admin.shift', { date: $('sh-date').value, empId: $('sh-emp').value, shift: shiftPick, memo: $('sh-memo').value.trim(), op: op || 'set' });
+      $('m-shift').hidden = true;
+      toast(op === 'remove' ? '원래 근무로 되돌렸습니다.' : '근무를 바꿨습니다.', 'ok');
+      $('d-date').value = $('sh-date').value;
+      loadDay();
+    } catch (e) { toast(e.message, 'err'); } finally { btn.disabled = false; }
+  }
+  $('sh-save').onclick = () => saveShift('set');
+  $('sh-remove').onclick = () => { if (confirm('바꾼 근무를 지우고 근무일정대로 되돌릴까요?')) saveShift('remove'); };
 
   /* ───── 수동 입력 ───── */
   const PICKS = ['08:00', '08:30', '09:00', '09:30', '10:00']; // 그 밖의 시각은 인정 출근 칸에서 직접 선택
@@ -169,7 +204,8 @@
     $('mn-emp').disabled = !!editing;
     $('mn-title').textContent = editing ? editing.name + ' 인정시간 조정' : '출근 수동 입력';
     $('mn-help').textContent = editing ? '스캔 기록은 그대로 두고 인정 출근·퇴근 예정만 바꿉니다. 변경 내역은 메모에 남습니다.' : '같은 날 기존 기록이 있으면 이 입력으로 대체됩니다.';
-    $('mn-slot').value = editing ? editing.slot : ''; // 새 입력은 아무 시각도 골라 두지 않음
+    $('mn-slot').value = editing ? editing.slot : ''; // 새 입력은 아무 시각도 골라 두지 않음(15시 근무자는 15:00)
+    if (!editing) nightPrefill();
     $('mn-off').value = editing ? editing.off : ''; // 출근 시각을 바꾸면 비워져 +9시간으로 다시 계산
     $('mn-reason-label').textContent = editing ? '조정 사유 (선택)' : '수동입력 사유';
     setReason('');
@@ -179,8 +215,17 @@
     $('m-manual').hidden = false;
   }
 
+  /** 출근 수동 입력: 고른 직원이 그날 15시 근무면 인정 출근 15:00(퇴근 예정은 비워 두면 24:00) */
+  function nightPrefill() {
+    const p = curDay && curDay.date === $('mn-date').value ? curDay.people.find(x => x.empId === $('mn-emp').value) : null;
+    const night = !!(p && p.shift === 'night');
+    $('mn-picks').dataset.night = night ? '1' : '';
+    if (night) { $('mn-slot').value = curDay.nightStart || '15:00'; $('mn-off').value = ''; }
+    else if (PICKS.indexOf($('mn-slot').value) < 0 && $('mn-slot').value === (curDay && curDay.nightStart)) $('mn-slot').value = '';
+  }
   function renderPicks() {
-    $('mn-picks').innerHTML = PICKS.map(t => '<button type="button" data-t="' + t + '" class="' + ($('mn-slot').value === t ? 'on' : '') + '">' + t + '</button>').join('');
+    const list = $('mn-picks').dataset.night ? [(curDay && curDay.nightStart) || '15:00'] : PICKS;
+    $('mn-picks').innerHTML = list.map(t => '<button type="button" data-t="' + t + '" class="' + ($('mn-slot').value === t ? 'on' : '') + '">' + t + '</button>').join('');
   }
   $('mn-picks').addEventListener('click', e => {
     const b = e.target.closest('button[data-t]');
@@ -190,6 +235,7 @@
     renderPicks();
   });
   $('mn-slot').addEventListener('input', () => { $('mn-off').value = ''; renderPicks(); });
+  $('mn-emp').addEventListener('change', () => { if (!editing) { nightPrefill(); renderPicks(); } });
   function setReason(r) {
     reason = r;
     $('mn-reasons').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.r === r));
