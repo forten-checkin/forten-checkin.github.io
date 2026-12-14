@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="style.css?v=2612141334">
+<link rel="stylesheet" href="style.css?v=2612141415">
 <title>포텐 출근 · 관리자</title>
 </head>
 <body>
@@ -16,7 +16,7 @@
   <section id="v-login" hidden>
     <div class="card" style="max-width:420px">
       <h2>관리자 키 입력</h2>
-      <p class="muted">앱스스크립트 setup() 실행 로그에 나온 관리자 키를 입력하세요.<br>대리 입력 키(issueDeputyKey 실행 로그)로 들어오면 일별 현황·수동 입력·시간 조정만 할 수 있습니다.</p>
+      <p class="muted">앱스스크립트 setup() 실행 로그에 나온 관리자 키를 입력하세요.<br>관리자가 발급한 대리 입력 키로 들어오면 일별 현황·수동 입력·시간 조정만 할 수 있습니다.</p>
       <label class="field"><span>관리자 키</span><input id="l-key" type="password" autocomplete="off"></label>
       <label class="check"><input type="checkbox" id="l-remember"> 이 기기에서 로그인 유지 (개인 PC에서만. 대리 입력 키는 유지되지 않음)</label>
       <button class="btn block" id="l-btn">들어가기</button>
@@ -50,6 +50,22 @@
         <h2>출근 체크기(공기계)</h2>
         <p class="muted">공기계에서 kiosk.html을 열고 관리자 키를 입력하면 등록됩니다.</p>
         <div id="kiosk-list"></div>
+      </div>
+      <div class="card">
+        <h2>대리 입력 키</h2>
+        <p class="muted">관리자가 없는 날 지각자 출근 입력을 대신할 사람에게 줍니다. 이 키로 로그인하면 <b>일별 현황·출근/퇴근 입력·시간 조정·근무 바꾸기</b>만 할 수 있습니다(확정·발송·삭제·설정 불가).</p>
+        <ul class="muted-list">
+          <li>한 번에 한 사람만 가질 수 있습니다. 새로 발급하면 이전 키는 바로 쓸 수 없게 됩니다</li>
+          <li>키는 발급할 때 한 번만 보입니다. 메신저보다 직접 전달을 권합니다</li>
+        </ul>
+        <div class="conn" id="dp-now"></div>
+        <div class="toolbar">
+          <select id="dp-emp" aria-label="받을 직원" style="flex:1;min-width:140px"></select>
+          <input id="dp-memo" placeholder="메모 (선택, 예: 1월 대리)" maxlength="60" style="flex:1;min-width:140px">
+          <button class="btn sm" id="dp-issue">발급</button>
+        </div>
+        <div id="dp-key" hidden></div>
+        <button class="linkbtn" id="dp-revoke" hidden>대리 입력 키 회수</button>
       </div>
     </div>
 
@@ -168,9 +184,9 @@
   </div>
 </div>
 
-<script src="config.js?v=2612141334"></script>
-<script src="vendor/qrcode.js?v=2612141334"></script>
-<script src="common.js?v=2612141334"></script>
-<script src="admin.js?v=2612141334"></script>
+<script src="config.js?v=2612141415"></script>
+<script src="vendor/qrcode.js?v=2612141415"></script>
+<script src="common.js?v=2612141415"></script>
+<script src="admin.js?v=2612141415"></script>
 </body>
 </html>

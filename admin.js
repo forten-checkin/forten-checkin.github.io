@@ -40,6 +40,7 @@
       $('m-ym').value = overview.today.slice(0, 7);
       if (overview.dayData) renderDay(overview.dayData); else loadDay();
       if (role === 'admin') { renderDevices(); renderAway(overview.away); renderWebhook(overview); }
+      else if (overview.deputyName) $('role-tag').textContent = '대리 입력 · ' + overview.deputyName;
     } catch (e) {
       store.clear();
       $('v-login').hidden = false;
@@ -337,7 +338,41 @@
       '<div class="dev-row"><div><b>' + esc(k.label) + '</b><div class="meta line">' + esc(k.deviceId) + ' · ' + esc(shortAt(k.registeredAt)) + '</div></div>'
       + '<div class="acts"><button class="btn sm danger" data-revoke="' + esc(k.deviceId) + '" data-name="' + esc(k.label) + '">해제</button></div></div>'
     ).join('') : '<div class="empty">등록된 공기계가 없습니다.</div>';
+    renderDeputy(overview.deputy);
   }
+
+  /* ───── 대리 입력 키: 누구에게 줄지 고르고 발급(키는 이때만 보임)·회수 ───── */
+  function renderDeputy(d) {
+    const sel = $('dp-emp'), cur = sel.value;
+    sel.innerHTML = '<option value="">받을 직원 선택</option>' + overview.employees.map(e => '<option value="' + esc(e.empId) + '">' + esc(e.name) + '</option>').join('');
+    sel.value = cur && overview.employees.some(e => e.empId === cur) ? cur : '';
+    $('dp-now').innerHTML = d
+      ? '<span class="badge done">발급됨</span> <b>' + esc(d.name) + '</b>' + (d.issuedAt ? ' · ' + esc(shortAt(d.issuedAt)) : '') + (d.memo ? ' · ' + esc(d.memo) : '')
+      : '<span class="badge pending">없음</span> 대리 입력 키가 발급되지 않았습니다';
+    $('dp-issue').textContent = d ? '다른 사람에게 새로 발급' : '발급';
+    $('dp-revoke').hidden = !d;
+  }
+  $('dp-issue').onclick = async () => {
+    const empId = $('dp-emp').value;
+    if (!empId) return toast('대리 입력 키를 받을 직원을 골라 주세요.', 'err');
+    const name = $('dp-emp').selectedOptions[0].textContent;
+    if (overview.deputy && !confirm(overview.deputy.name + '님의 대리 입력 키는 바로 쓸 수 없게 됩니다. ' + name + '님에게 새로 발급할까요?')) return;
+    const btn = $('dp-issue'); btn.disabled = true;
+    try {
+      const r = await call('admin.deputy', { op: 'issue', empId: empId, memo: $('dp-memo').value.trim() });
+      overview.deputy = r.deputy; $('dp-memo').value = ''; $('dp-emp').value = ''; renderDeputy(r.deputy);
+      $('dp-key').hidden = false;
+      $('dp-key').innerHTML = '<div class="bigcode" style="font-size:22px">' + esc(r.key) + '</div><p class="muted">' + esc(name) + '님에게 전달하세요. 관리자 화면(admin.html)에서 이 키로 로그인합니다. 이 화면을 벗어나면 다시 볼 수 없습니다.</p>'
+        + '<button class="btn sm ghost" id="dp-copy">키 복사</button>';
+      $('dp-copy').onclick = async () => { try { await navigator.clipboard.writeText(r.key); toast('복사했습니다.', 'ok'); } catch (e) { prompt('아래 키를 복사해 주세요.', r.key); } };
+      toast(name + '님에게 대리 입력 키를 발급했습니다.', 'ok');
+    } catch (e) { toast(e.message, 'err'); } finally { btn.disabled = false; }
+  };
+  $('dp-revoke').onclick = async () => {
+    if (!overview.deputy || !confirm(overview.deputy.name + '님의 대리 입력 키를 회수할까요? 바로 쓸 수 없게 됩니다.')) return;
+    try { const r = await call('admin.deputy', { op: 'revoke' }); overview.deputy = r.deputy; $('dp-key').hidden = true; $('dp-key').innerHTML = ''; renderDeputy(null); toast('회수했습니다.', 'ok'); }
+    catch (e) { toast(e.message, 'err'); }
+  };
 
   /** 2026-12-08 10:05:23 → 26.12.08 10:05 */
   function shortAt(t) { const m = String(t || '').match(/^\d\d(\d\d)-(\d\d)-(\d\d)[ T](\d\d:\d\d)/); return m ? m[1] + '.' + m[2] + '.' + m[3] + ' ' + m[4] : String(t || ''); }
