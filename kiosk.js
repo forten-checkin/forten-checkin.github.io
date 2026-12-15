@@ -21,7 +21,8 @@
   let statusTimer = null;
   let lastLocalState = '';
   let lastError = '';
-  let lastActive = Date.now(); // 마지막으로 QR을 읽거나 화면을 누른 때
+  const mono = () => performance.now(); // 기기 시계를 바꿔도 영향 없는 경과 시간(대기·쿨다운 판단). 읽은 시각(at)은 서버에 맞춘 Clock
+  let lastActive = mono(); // 마지막으로 QR을 읽거나 화면을 누른 때
   const IDLE_MS = 3 * 60000;   // 이만큼 아무 일이 없으면 화면을 어둡게(잔상 방지). 카메라는 계속 QR을 찾음
   /* 통신 끊김 대비: 보내지 못한 스캔을 저장해 두었다가 10초마다 다시 보냄.
    * 서버는 QR을 읽은 시각으로 기록하고, 읽은 뒤 10분(QR_SEND_MS)까지 받아 줌 → 여유를 두고 9분 지나면 버림 */
@@ -77,7 +78,7 @@
   }
   /** 서명에 넣는 요청 내용(서버 kioskSubject_와 같아야 함) */
   function subjectOf(action, d) {
-    if (action === 'scan') return d.frames.map(f => f.text + '@' + f.at).join('|');
+    if (action === 'scan') return d.frames.map(f => f.text + '@' + f.at).join('|') + (d.unsynced ? '|u' : '');
     if (action === 'scan.confirm') return (d.token || '') + '.' + (d.choice || '');
     return '';
   }
@@ -121,7 +122,7 @@
         try {
           r = it.type === 'confirm'
             ? await kapi('scan.confirm', { token: it.token, choice: it.choice }, 30000)
-            : await kapi('scan', { frames: it.frames }, 30000);
+            : await kapi('scan', scanBody(it.frames, it.unsynced), 30000);
         } catch (e) {
           if (e.network) break; // 아직 끊김 → 나중에
           queue.shift(); saveQueue();
@@ -154,6 +155,23 @@
     if (day && day.allDone && (r.action === 'in' || r.action === 'late')) kapi('kiosk.dispatch', {}, 60000).catch(() => {});
   }
   window.addEventListener('online', () => { if (queue.length) flushQueue(); });
+
+  /* ───── 기기 시계 확인 ─────
+   * 서버와 시각을 맞춘 뒤 태블릿 시계가 바뀌면(설정에서 변경, 잠들었다 깸) 읽은 시각을 믿을 수 없음 → 서버와 다시 맞춘 뒤에 QR을 받음.
+   * 다시 맞추지 못하면(통신 끊김) 받기는 하되 '시각 미확인'으로 보내 서버가 기록 메모·스캔로그에 남김 */
+  let resyncing = null, unverified = false;
+  function clockOk() {
+    if (!Clock.jumped()) { unverified = false; return true; }
+    if (unverified) return true;
+    if (!resyncing) {
+      resyncing = kapi('kiosk.status', {}, 15000)
+        .then(r => { if (r.day) { day = r.day; renderBoard(); } })
+        .catch(e => { if (e.network) unverified = true; })
+        .finally(() => { resyncing = null; });
+    }
+    return false;
+  }
+  function scanBody(frames, unsynced) { return unsynced ? { frames: frames, unsynced: true } : { frames: frames }; }
 
   /* ───── 등록 ───── */
   $('s-btn').onclick = async () => {
@@ -250,12 +268,13 @@
     const hm = Clock.hm();
     $('k-clock').textContent = hm;
     $('sb-clock').textContent = hm;
+    if (day) clockOk(); // 시계가 바뀌었으면 사람이 찍기 전에 미리 서버와 다시 맞춤
     const p = Clock.seoulParts();
     if (p.ss === 0) { // 화면 잔상 방지: 대기 화면 시계를 조금씩 이동
       $('sb-clock').style.transform = 'translate(' + (Math.random() * 40 - 20) + 'px,' + (Math.random() * 30 - 15) + 'px)';
       $('k-dimmsg').style.transform = 'translate(' + (Math.random() * 200 - 100) + 'px,' + (Math.random() * 300 - 150) + 'px)';
     }
-    if (!document.body.classList.contains('k-dim') && Date.now() - lastActive > IDLE_MS && $('k-result').hidden) {
+    if (!document.body.classList.contains('k-dim') && mono() - lastActive > IDLE_MS && $('k-result').hidden) {
       $('k-dimmsg').textContent = active ? 'QR을 비추면 화면이 밝아집니다' : '화면을 누르면 밝아집니다';
       document.body.classList.add('k-dim');
     }
@@ -351,7 +370,7 @@
         }
       } catch (e) { /* 프레임 오류는 무시하고 다음 프레임 */ }
       if (text) await handle(text, at);
-      else if (pend && Date.now() - pend.seen > 2500) hold(null);
+      else if (pend && mono() - pend.seen > 2500) hold(null);
     }
     setTimeout(scanLoop, 160, run);
   }
@@ -364,11 +383,11 @@
     $('k-guide').innerHTML = p ? '<span class="k-dots" aria-hidden="true"><i class="on"></i><i></i></span>1/2 확인 · 1~2초만 그대로 들고 계세요' : '출근·퇴근 QR을 네모 칸에 비춰 주세요';
   }
 
-  function wake() { lastActive = Date.now(); document.body.classList.remove('k-dim'); }
+  function wake() { lastActive = mono(); document.body.classList.remove('k-dim'); }
 
   async function handle(text, at) {
     wake();
-    const now = Date.now();
+    const now = mono();
     if (text.indexOf('PT3.') !== 0) {
       if (text === last.text && now - last.at < 6000) return;
       last = { text: text, at: now };
@@ -377,6 +396,12 @@
         ? '<div class="big">앱을 새로 열어 주세요</div><div class="msg">휴대폰의 출근 앱이 예전 화면입니다.<br>완전히 닫았다가 다시 열어 주세요.</div>'
         : '<div class="big">출근 QR이 아닙니다</div><div class="msg">포텐 출근 앱의 QR을 비춰 주세요.</div>', 3000);
       beep(false);
+      return;
+    }
+    // 태블릿 시계가 바뀐 직후: 서버와 다시 맞출 때까지 기다림(보통 2~3초, 들고 있으면 이어서 읽음)
+    if (!clockOk()) {
+      hold(null);
+      if ($('k-result').hidden) showResult('wait', '<div class="big">잠시만요</div><div class="msg">체크기 시각을 확인하고 있습니다.<br>그대로 들고 계세요.</div>', 2500);
       return;
     }
     // 실시간 확인: 같은 휴대폰에서 서로 다른 QR 2개를 이어서 읽어야 함(캡처 화면은 바뀌지 않음)
@@ -393,23 +418,24 @@
       return;
     }
     const frames = [{ text: pend.text, at: pend.at }, { text: text, at: at }];
+    const unsynced = unverified && Clock.jumped();
     hold(null);
     busy = true;
     showResult('wait', '<div class="big">확인 중…</div>', 0);
     try {
-      const r = await kapi('scan', { frames: frames }, 30000);
-      cool[dev] = Date.now() + 15000;
+      const r = await kapi('scan', scanBody(frames, unsynced), 30000);
+      cool[dev] = mono() + 15000;
       handleScanResult(r, dev);
     } catch (e) {
       if (e.network) {
         // 통신 끊김: 읽은 QR을 저장해 두었다가 자동으로 다시 보냄(서버는 읽은 시각으로 기록)
-        cool[dev] = Date.now() + 15000;
-        enqueue({ type: 'scan', frames: frames, at: at });
+        cool[dev] = mono() + 15000;
+        enqueue({ type: 'scan', frames: frames, at: at, unsynced: unsynced });
         showResult('info', '<div class="big">저장했습니다</div><div class="msg">통신이 잠시 끊겨 바로 확인하지 못했습니다.<br>찍은 시각으로 저장해 두었다가 연결되면 자동으로 보냅니다.<br>그대로 가셔도 됩니다.</div>', 4500);
         beep(true);
         return;
       }
-      cool[dev] = Date.now() + 5000;
+      cool[dev] = mono() + 5000;
       showResult('err', '<div class="big">체크되지 않았습니다</div><div class="msg">' + esc(e.message) + '</div>', 4000);
       beep(false);
     }
@@ -569,7 +595,7 @@
   // 제목을 빠르게 3번 누르면 등록 해제
   let taps = [];
   $('k-title').addEventListener('click', () => {
-    const t = Date.now();
+    const t = mono();
     taps = taps.filter(x => t - x < 1200).concat(t);
     if (taps.length >= 3 && window.confirm('이 기기의 출근 체크기 등록 정보를 지울까요?\n(다시 쓰려면 관리자 키로 재등록해야 합니다)')) {
       forgetKiosk().finally(() => location.reload());

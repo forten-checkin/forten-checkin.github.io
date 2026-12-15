@@ -76,9 +76,15 @@
     sync(serverNow, sentAt) {
       const lo = serverNow - Date.now(), hi = serverNow - sentAt;
       this.offset = lo <= 0 && hi >= 0 ? 0 : lo + Math.min(300, (hi - lo) / 2);
+      this.synced = true;
+      this.base = Date.now() - mono();
       try { sessionStorage.setItem('clockOffset', String(this.offset)); } catch (e) {}
     },
     now() { return Date.now() + this.offset; },
+    synced: false, // 이 화면을 연 뒤 서버와 맞췄는지
+    base: 0,       // 맞춘 순간의 (기기 시계 - 경과 시간). 기기 시계를 바꾸거나 기기가 잠들었다 깨면 달라짐
+    /** 서버와 맞춘 뒤 기기 시계가 바뀌었는지(설정에서 시각 변경, 잠들었다 깸: 1.5초 넘게 어긋남). 아직 한 번도 맞추지 않았으면 true */
+    jumped() { return !this.synced || Math.abs(Date.now() - mono() - this.base) > 1500; },
     seoulParts(ms) {
       const d = new Date((ms || this.now()) + 9 * 3600 * 1000);
       return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate(), hh: d.getUTCHours(), mm: d.getUTCMinutes(), ss: d.getUTCSeconds(), wd: d.getUTCDay() };
@@ -86,6 +92,9 @@
     hm(ms) { const p = this.seoulParts(ms); return pad(p.hh) + ':' + pad(p.mm); },
     minutes(ms) { const p = this.seoulParts(ms); return p.hh * 60 + p.mm; },
   };
+
+  /** 기기 시계와 관계없이 흐르는 경과 시간(ms). 기기 시계를 바꿔도 영향 없음 */
+  function mono() { return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now(); }
 
   function pad(n) { return ('0' + n).slice(-2); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
