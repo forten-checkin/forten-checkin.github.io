@@ -3,7 +3,7 @@
  * opt.auth(kind, subject) → 요청에 붙일 인증 값(휴대폰: 기기 키 서명 / PC: 이메일 로그인 세션)
  * opt.baseYm() → 이번 달, opt.ready() → 요청 못 하면 안내 문구, opt.onConfirmed() → 이상 없음 확인 뒤 */
 (function () {
-  const { api, esc, toast, pad } = window.Poten;
+  const { apiSigned, esc, toast, pad } = window.Poten;
   const $ = id => document.getElementById(id);
   function dateKo(d) { return d ? Number(d.slice(5, 7)) + '월 ' + Number(d.slice(8, 10)) + '일(' + '일월화수목금토'.charAt(new Date(d + 'T12:00:00+09:00').getUTCDay()) + ')' : ''; }
 
@@ -12,6 +12,8 @@
     const dateKoShort = dateKo;
     const ymShift = (ym, n) => { const y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7)) - 1 + n; const d = new Date(Date.UTC(y, m, 1)); return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1); };
     const auth = (kind, subject) => opt.auth(kind, subject);
+    // 인증 값을 붙여 요청. 휴대폰 시계가 틀려 서명 시각으로 거부되면(서버 시각으로 맞춘 뒤) 새로 서명해 한 번 더 보냄(app.js의 me와 같이)
+    const call = (action, data, kind, subject) => apiSigned(action, async () => Object.assign({}, data, await auth(kind, subject)));
     async function loadMyMonth(ym, resetBase) {
       const body = $('mm-body');
       const notReady = opt.ready ? opt.ready() : '';
@@ -24,7 +26,7 @@
       $('mm-next').disabled = ym >= mmBase;
       body.innerHTML = '<div class="empty">불러오는 중…</div>';
       try {
-        const r = await api('me.month', Object.assign({ ym: ym }, await auth('month', ym)));
+        const r = await call('me.month', { ym: ym }, 'month', ym);
         if (ym !== mmYm) return;
         mmData = r;
         body.innerHTML = myMonthHtml(r);
@@ -109,7 +111,7 @@
       const b = e.target.closest('#fx-withdraw');
       if (!b) return;
       try {
-        await api('me.fixCancel', Object.assign({ id: b.dataset.id }, await auth('fixc', b.dataset.id)));
+        await call('me.fixCancel', { id: b.dataset.id }, 'fixc', b.dataset.id);
         $('m-fix').hidden = true; toast('요청을 취소했습니다.', 'ok'); loadMyMonth(mmYm);
       } catch (err) { toast(err.message, 'err'); }
     });
@@ -124,7 +126,7 @@
       if (fxReason === '기타' && !memo) { $('fx-memo').focus(); return toast('사유를 적어 주세요.', 'err'); }
       const btn = $('fx-send'); btn.disabled = true;
       try {
-        await api('me.fix', Object.assign({ date: x.date, in: inC, out: outC, reason: fxReason === '기타' ? memo : fxReason }, await auth('fix', x.date)));
+        await call('me.fix', { date: x.date, in: inC, out: outC, reason: fxReason === '기타' ? memo : fxReason }, 'fix', x.date);
         $('m-fix').hidden = true;
         toast('요청을 보냈습니다. 관리자가 확인하면 알려 드립니다.', 'ok');
         loadMyMonth(mmYm);
@@ -138,7 +140,7 @@
         const mon = Number(mmYm.slice(5, 7));
         if (!confirm(mon + '월 근무기록에 이상이 없음을 확인합니다.')) return;
         try {
-          const r = await api('me.confirm', Object.assign({ ym: mmYm }, await auth('ok', mmYm)));
+          const r = await call('me.confirm', { ym: mmYm }, 'ok', mmYm);
           toast(mon + '월 기록 확인을 마쳤습니다.' + (r.pending ? ' (처리 중인 요청 ' + r.pending + '건은 관리자가 처리합니다)' : ''), 'ok');
           loadMyMonth(mmYm); if (opt.onConfirmed) opt.onConfirmed();
         } catch (err) { toast(err.message, 'err'); }
