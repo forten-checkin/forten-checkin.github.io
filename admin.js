@@ -39,7 +39,7 @@
       $('d-date').value = overview.today;
       $('m-ym').value = overview.today.slice(0, 7);
       if (overview.dayData) renderDay(overview.dayData); else loadDay();
-      if (role === 'admin') { renderDevices(); renderAway(overview.away); renderWebhook(overview); setFixBadge(0); }
+      if (role === 'admin') { renderDevices(); renderAway(overview.away); renderWebhook(overview); setFixBadge(0); prefetchMonth(overview.today.slice(0, 7)); }
       else if (overview.deputyName) $('role-tag').textContent = '대리 입력 · ' + overview.deputyName;
     } catch (e) {
       store.clear();
@@ -474,11 +474,18 @@
   };
 
   /* ───── 월별 기록 ───── */
+  /* 로그인 뒤 이번 달 월별 기록을 미리 받아 둠(서버 왕복 2초): 3분 안에 월별 탭을 열면 그대로 씀. 한 번 쓰면 버림(다음부터는 새로) */
+  let monthPre = null;
+  function prefetchMonth(ym) {
+    setTimeout(() => { monthPre = { ym: ym, at: Date.now(), p: call('admin.month', { ym: ym }) }; monthPre.p.catch(() => {}); }, 1000);
+  }
   async function loadMonth() {
-    const el = $('m-table');
+    const el = $('m-table'), ym = $('m-ym').value;
+    const pre = monthPre && monthPre.ym === ym && Date.now() - monthPre.at < 180000 ? monthPre.p : null;
+    monthPre = null;
     el.innerHTML = '<div class="empty">불러오는 중…</div>';
     try {
-      const r = await call('admin.month', { ym: $('m-ym').value });
+      const r = await (pre ? pre.catch(() => call('admin.month', { ym: ym })) : call('admin.month', { ym: ym }));
       // 출근 기록 + 기록이 없는 휴가자·미체크자를 날짜 → 직원정보 '번호' 순으로
       const idx = {}; (r.order || []).forEach((id, i) => { idx[id] = i; });
       const rank = id => (id in idx ? idx[id] : 999);

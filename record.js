@@ -9,11 +9,14 @@
   let email = '';
   function store(token, remember) {
     localStorage.removeItem(KEY); sessionStorage.removeItem(KEY);
+    if (!token) { localStorage.removeItem('potenMonth.v1'); sessionStorage.removeItem('potenMonth.v1'); } // 로그아웃: 받아 둔 월 기록도 지움
     if (token) (remember ? localStorage : sessionStorage).setItem(KEY, token);
     session = token || '';
   }
   const month = window.MonthUI({
     auth: async () => ({ session: session }),
+    store: { getItem: k => (localStorage.getItem(KEY) ? localStorage : sessionStorage).getItem(k), setItem: (k, v) => (localStorage.getItem(KEY) ? localStorage : sessionStorage).setItem(k, v), removeItem: k => { localStorage.removeItem(k); sessionStorage.removeItem(k); } },
+    who: () => (me ? me.empId : ''),
     baseYm: () => (me && me.today ? me.today.slice(0, 7) : ''),
     ready: () => (session ? '' : '로그인해 주세요.'),
     onConfirmed: () => loadMe(true),
@@ -26,7 +29,7 @@
   }
   async function loadMe(keepMonth) {
     try {
-      me = await api('auth.me', { session: session });
+      me = await api('auth.me', { session: session, withMonth: !keepMonth }); // 월 기록도 같이 받아 왕복 한 번 줄임
     } catch (e) { store(''); return showLogin(/로그인/.test(e.message) ? e.message : ''); }
     $('v-login').hidden = true; $('v-main').hidden = false;
     $('whoami').textContent = me.name + '님';
@@ -36,7 +39,7 @@
     let h = (mc.fixNotice || []).map(t => '<div class="notice ok">' + esc(t) + '</div>').join('');
     // 확인 안내는 월 기록 카드 위쪽에 이미 나옴(휴대폰과 같은 화면)
     $('rc-top').innerHTML = h;
-    if (!keepMonth) month.load(mc.review ? mc.review.ym : me.today.slice(0, 7), true); // 확인 기간이면 지난달부터
+    if (!keepMonth) month.load(mc.review ? mc.review.ym : me.today.slice(0, 7), true, me.month); // 확인 기간이면 지난달부터
   }
   /* 인증번호 보내기: 서버가 같은 이메일로는 60초 안에 다시 보내지 않음 → 번호 입력 화면의 [다시 받기]에 남은 초 표시 */
   let resendAt = 0, sentTo = '', sendTimer = 0;

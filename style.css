@@ -129,6 +129,8 @@ body > .notice { margin: 0; border-radius: 0; border-left: 0; text-align: center
 /* 개인 앱: 내 출퇴근 기록 */
 .my-month .mm-head { display: flex; justify-content: space-between; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 14px; }
 .my-month .mm-head h2 { margin: 0; }
+.mm-stale { margin: 10px 2px 0; font-size: 13px; color: var(--sub); }
+.mm-stale.err { color: var(--missing); }
 .my-month .mm-nav { display: inline-flex; align-items: stretch; border: 1px solid var(--btn-line); border-radius: 8px; background: #fff; overflow: hidden; }
 .mm-nav .mm-arrow { border: 0; background: none; width: 40px; min-height: 38px; font-size: 22px; line-height: 1; color: var(--ink); cursor: pointer; }
 .mm-nav .mm-arrow:hover:not(:disabled) { background: #f7f6f3; }

@@ -55,6 +55,7 @@
   function forget(msg) {
     localStorage.removeItem(LS);
     localStorage.removeItem(LAST);
+    localStorage.removeItem('potenMonth.v1'); // 받아 둔 월 기록(month.js)
     keyClear().catch(() => {});
     cred = null; hkey = null; info = null;
     toast(msg, 'err');
@@ -159,7 +160,7 @@
     refresh();
   }
 
-  let fetching = false, lastTry = 0;
+  let fetching = false, lastTry = 0, prefetched = false;
   async function refresh() {
     clearTimeout(pollTimer);
     if (!cred) return;
@@ -184,6 +185,12 @@
       }
       offlineMsg = '';
       try { localStorage.setItem(LAST, JSON.stringify({ deviceId: cred.deviceId, info: r })); } catch (e) { /* 저장 불가 */ }
+      // 내 기록을 누르면 바로 보이게 이번 달(확인 기간이면 지난달도) 기록을 미리 받아 둠. 이 화면을 연 동안 한 번, 30분 안에 받은 것이 있으면 생략
+      if (!prefetched && r.day && r.day.date) {
+        prefetched = true;
+        const rv = r.monthCheck && r.monthCheck.review;
+        setTimeout(() => { month.prefetch(r.day.date.slice(0, 7), 30 * 60000).then(() => rv && rv.ym ? month.prefetch(rv.ym, 30 * 60000) : null); }, 800);
+      }
     } catch (e) {
       offlineMsg = e.message;
     } finally {
@@ -318,7 +325,8 @@
     return { deviceId: cred.deviceId, ts: ts, sig: (await sign(kind + '.' + cred.deviceId + '.' + subject + '.' + ts)).slice(0, 32) };
   }
   const mmBaseYm = () => { const d = info && info.day && info.day.date; if (d) return d.slice(0, 7); const p = Clock.seoulParts(); return p.y + '-' + pad(p.m); };
-  const month = window.MonthUI({ auth: signFor, baseYm: mmBaseYm, ready: () => (hkey ? '' : '출근 키를 불러오지 못했습니다. 앱을 다시 열어 주세요.'), onConfirmed: () => refresh() });
+  const month = window.MonthUI({ auth: signFor, baseYm: mmBaseYm, ready: () => (hkey ? '' : '출근 키를 불러오지 못했습니다. 앱을 다시 열어 주세요.'), onConfirmed: () => refresh(),
+    store: localStorage, who: () => (cred ? cred.deviceId : '') });
   // 첫 화면 '근무기록을 확인해 주세요' → 지난달 기록 열기
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-review]');
