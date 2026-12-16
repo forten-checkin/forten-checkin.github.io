@@ -6,10 +6,11 @@
   const KEY = 'potenRecordSession.v1';
   let session = localStorage.getItem(KEY) || sessionStorage.getItem(KEY) || '';
   let me = null;
+  let retry = null; // 통신이 끊겨 로그인 확인을 못 했을 때 다시 할 일
   let email = '';
   function store(token, remember) {
     localStorage.removeItem(KEY); sessionStorage.removeItem(KEY);
-    if (!token) { localStorage.removeItem('potenMonth.v1'); sessionStorage.removeItem('potenMonth.v1'); } // 로그아웃: 받아 둔 월 기록도 지움
+    if (!token) month.forget(); // 로그아웃: 받아 둔 월 기록(저장소·화면)도 지움
     if (token) (remember ? localStorage : sessionStorage).setItem(KEY, token);
     session = token || '';
   }
@@ -22,16 +23,34 @@
     onConfirmed: () => loadMe(true),
   });
   function showLogin(msg) {
+    retry = null;
     $('v-main').hidden = true; $('v-login').hidden = false; $('whoami').textContent = '';
     $('lg-step1').hidden = false; $('lg-step2').hidden = true;
     if (msg) toast(msg); // 로그인 만료는 오류가 아니라 안내
     setTimeout(() => $('lg-email').focus(), 0);
   }
+  function showRetry(msg, keepMonth) {
+    if (me) return toast(msg, 'err'); // 이미 기록을 보고 있으면 화면은 그대로
+    $('v-login').hidden = true; $('v-main').hidden = false; $('my-month').hidden = true;
+    $('rc-top').innerHTML = '<div class="notice err">' + esc(msg) + '</div><button class="btn block" id="rc-retry">다시 시도</button>';
+    retry = () => { retry = null; $('rc-retry').disabled = true; $('rc-retry').textContent = '연결하는 중…'; loadMe(keepMonth); };
+    $('rc-retry').onclick = () => { if (retry) retry(); };
+  }
+  window.addEventListener('online', () => { if (retry) retry(); }); // 인터넷이 다시 연결되면 자동으로
   async function loadMe(keepMonth) {
+    const asked = session;
     try {
-      me = await api('auth.me', { session: session, withMonth: !keepMonth }); // 월 기록도 같이 받아 왕복 한 번 줄임
-    } catch (e) { store(''); return showLogin(/로그인/.test(e.message) ? e.message : ''); }
-    $('v-login').hidden = true; $('v-main').hidden = false;
+      const r = await api('auth.me', { session: asked, withMonth: !keepMonth }); // 월 기록도 같이 받아 왕복 한 번 줄임
+      if (asked !== session) return; // 받는 사이 로그아웃함
+      me = r;
+    } catch (e) {
+      if (asked !== session) return;
+      // 로그인이 끝났거나 재직 중이 아닐 때만 로그아웃. 통신이 잠깐 끊긴 것이면 로그인('30일 유지' 포함)은 그대로 두고 다시 시도
+      if (/로그인|재직/.test(e.message)) { store(''); me = null; return showLogin(/로그인/.test(e.message) ? e.message : ''); }
+      return showRetry(e.message, keepMonth);
+    }
+    retry = null;
+    $('v-login').hidden = true; $('v-main').hidden = false; $('my-month').hidden = false;
     $('whoami').textContent = me.name + '님';
     // 현황판 링크(열람 키 포함 — 로그인한 직원에게만)
     if (me.boardKey) { $('rc-board').href = 'board.html#k=' + me.boardKey; $('rc-board').hidden = false; $('rc-board-sep').hidden = false; }

@@ -18,16 +18,16 @@
     const call = (action, data, kind, subject) => apiSigned(action, async () => Object.assign({}, data, await auth(kind, subject)));
     /* 받은 월 기록 보관: 이 화면 안(seen) + opt.store(다음에 열 때). 7일 넘은 것·다른 사람 것은 쓰지 않음, 최근 3달만 */
     const SKEY = 'potenMonth.v1', KEEP_MS = 7 * 86400000;
-    const seen = {};
+    const seen = {}; // '누구|달' → 공용 PC에서 로그아웃 뒤 다른 사람이 로그인해도 앞사람 기록이 나오지 않게
     const who = () => (opt.who ? String(opt.who() || '') : '');
     function readStore() { try { const o = opt.store && JSON.parse(opt.store.getItem(SKEY) || 'null'); return o && o.who === who() ? o : { who: who(), items: {} }; } catch (e) { return { who: who(), items: {} }; } }
     function remember(ym, r) {
-      seen[ym] = { at: Date.now(), r: r };
+      const x = seen[who() + '|' + ym] = { at: Date.now(), r: r };
       if (!opt.store || !who()) return;
-      try { const o = readStore(); o.items[ym] = seen[ym]; Object.keys(o.items).sort().slice(0, -3).forEach(k => { delete o.items[k]; }); opt.store.setItem(SKEY, JSON.stringify(o)); } catch (e) { /* 저장 불가 */ }
+      try { const o = readStore(); o.items[ym] = x; Object.keys(o.items).sort().slice(0, -3).forEach(k => { delete o.items[k]; }); opt.store.setItem(SKEY, JSON.stringify(o)); } catch (e) { /* 저장 불가 */ }
     }
     function recall(ym) {
-      const x = seen[ym] || (opt.store && who() ? readStore().items[ym] : null);
+      const x = seen[who() + '|' + ym] || (opt.store && who() ? readStore().items[ym] : null);
       return x && Date.now() - x.at < KEEP_MS ? x : null;
     }
     /** 화면에 그리지 않고 받아만 둠(휴대폰 앱이 첫 화면 뒤에). 지금 그 달을 보고 있으면 새 내용으로 다시 그림 */
@@ -35,7 +35,8 @@
       const x = recall(ym);
       if (x && Date.now() - x.at < (maxAgeMs || 0)) return;
       if (opt.ready && opt.ready()) return;
-      try { const r = await call('me.month', { ym: ym }, 'month', ym); remember(ym, r); if (ym === mmYm) { mmData = r; $('mm-body').innerHTML = myMonthHtml(r); } } catch (e) { /* 열 때 다시 받음 */ }
+      const owner = who();
+      try { const r = await call('me.month', { ym: ym }, 'month', ym); if (who() !== owner) return; remember(ym, r); if (ym === mmYm) { mmData = r; $('mm-body').innerHTML = myMonthHtml(r); } } catch (e) { /* 열 때 다시 받음 */ }
     }
     async function loadMyMonth(ym, resetBase, pre) {
       const body = $('mm-body');
@@ -48,17 +49,18 @@
       if ($('mm-fold')) $('mm-fold').hidden = false;
       $('mm-next').disabled = ym >= mmBase;
       if (pre && pre.ym === ym) { remember(ym, pre); mmData = pre; body.innerHTML = myMonthHtml(pre); return; } // 로그인 응답에 같이 온 기록(PC)
-      const old = recall(ym);
+      const old = recall(ym), owner = who(); // 받는 사이 로그아웃했으면(다른 사람) 늦게 온 응답은 버림
       if (old) { mmData = old.r; body.innerHTML = myMonthHtml(old.r) + '<p class="mm-stale">최신 기록을 확인하는 중…</p>'; }
       else body.innerHTML = '<div class="empty">불러오는 중…</div>';
       try {
         const r = await call('me.month', { ym: ym }, 'month', ym);
+        if (who() !== owner) return;
         remember(ym, r);
         if (ym !== mmYm) return;
         mmData = r;
         body.innerHTML = myMonthHtml(r);
       } catch (e) {
-        if (ym !== mmYm) return;
+        if (ym !== mmYm || who() !== owner) return;
         if (old) { const s = body.querySelector('.mm-stale'); if (s) { s.textContent = '최신 기록을 불러오지 못해 ' + new Date(old.at + 9 * 3600000).toISOString().slice(5, 16).replace('-', '/').replace('T', ' ') + ' 기준으로 보여 줍니다: ' + e.message; s.classList.add('err'); } }
         else body.innerHTML = '<div class="notice err">' + esc(e.message) + '</div>';
       }
@@ -185,7 +187,7 @@
     };
     $('mm-prev').onclick = () => loadMyMonth(ymShift(mmYm, -1));
     $('mm-next').onclick = () => loadMyMonth(ymShift(mmYm, 1));
-    return { load: loadMyMonth, prefetch: prefetch, forget: () => { Object.keys(seen).forEach(k => { delete seen[k]; }); try { opt.store && opt.store.removeItem(SKEY); } catch (e) {} }, get ym() { return mmYm; } };
+    return { load: loadMyMonth, prefetch: prefetch, forget: () => { Object.keys(seen).forEach(k => { delete seen[k]; }); mmYm = ''; mmData = null; $('mm-body').innerHTML = ''; try { opt.store && opt.store.removeItem(SKEY); } catch (e) {} }, get ym() { return mmYm; } };
   }
 
   MonthUI.dateKo = dateKo;
