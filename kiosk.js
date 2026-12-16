@@ -24,6 +24,9 @@
   const mono = () => performance.now(); // 기기 시계를 바꿔도 영향 없는 경과 시간(대기·쿨다운 판단). 읽은 시각(at)은 서버에 맞춘 Clock
   let lastActive = mono(); // 마지막으로 QR을 읽거나 화면을 누른 때
   const IDLE_MS = 3 * 60000;   // 이만큼 아무 일이 없으면 화면을 어둡게(잔상 방지). 카메라는 계속 QR을 찾음
+  const NEAR_MS = 30000;       // 움직임만 보고 밝아졌으면(지나가던 사람일 수 있음) 이만큼 뒤 다시 어둡게
+  const DIM_MSG = '가까이 오면 화면이 밝아집니다 · 안 되면 화면을 눌러 주세요';
+  let scene = null, sceneCv = null; // 어두운 화면일 때 카메라 앞 모습(움직임 판단)
   /* 통신 끊김 대비: 보내지 못한 스캔을 저장해 두었다가 10초마다 다시 보냄.
    * 서버는 QR을 읽은 시각으로 기록하고, 읽은 뒤 10분(QR_SEND_MS)까지 받아 줌 → 여유를 두고 9분 지나면 버림 */
   const QK = 'potenKioskQueue.v1';
@@ -275,8 +278,9 @@
       $('k-dimmsg').style.transform = 'translate(' + (Math.random() * 200 - 100) + 'px,' + (Math.random() * 300 - 150) + 'px)';
     }
     if (!document.body.classList.contains('k-dim') && mono() - lastActive > IDLE_MS && $('k-result').hidden) {
-      $('k-dimmsg').textContent = active ? 'QR을 비추면 화면이 밝아집니다' : '화면을 누르면 밝아집니다';
+      $('k-dimmsg').textContent = active ? DIM_MSG : '화면을 누르면 밝아집니다';
       document.body.classList.add('k-dim');
+      scene = { from: mono() + 3000, at: 0, base: null, hits: 0 }; // 화면이 어두워지며 카메라 밝기가 바뀌므로 3초 뒤부터 살핌
     }
     // 날짜가 바뀌면 전날 현황을 지우고 다시 불러옴(시험 모드는 TEST_DATE라 오늘과 다른 게 정상)
     if (day && !day.test && day.date !== p.y + '-' + pad(p.m) + '-' + pad(p.d)) { day = null; apply(); loadStatus(); }
@@ -306,7 +310,7 @@
     $('k-active').hidden = !on;
     $('k-standby').hidden = on;
     // 어두운 화면 중에 카메라가 켜지거나 꺼지면(마감·전원 체크) 안내 문구도 맞게 바꿈
-    $('k-dimmsg').textContent = on ? 'QR을 비추면 화면이 밝아집니다' : '화면을 누르면 밝아집니다';
+    $('k-dimmsg').textContent = on ? DIM_MSG : '화면을 누르면 밝아집니다';
     if (on && !active) await startCamera();
     else if (!on && active) stopCamera();
   }
@@ -370,6 +374,7 @@
         }
       } catch (e) { /* 프레임 오류는 무시하고 다음 프레임 */ }
       if (text) await handle(text, at);
+      else if (document.body.classList.contains('k-dim')) lookAround(v);
       else if (pend && mono() - pend.seen > 2500) hold(null);
     }
     setTimeout(scanLoop, 160, run);
@@ -384,6 +389,34 @@
   }
 
   function wake() { lastActive = mono(); document.body.classList.remove('k-dim'); }
+
+  /** 어두운 화면: 카메라 앞에 사람·휴대폰이 나타나면 QR을 읽기 전에 먼저 밝힘(어두우면 미리보기가 안 보여 QR을 맞춰 댈 수 없음).
+   *  화면을 32×18칸 밝기로 줄여 평소 모습과 비교, 10% 넘는 칸이 두 번 이어서 달라지면 밝힘. 전체 밝기 변화(조명·자동 노출)는 뺌. 영상은 저장하거나 보내지 않음 */
+  function lookAround(v) {
+    const now = mono();
+    if (!scene || now < scene.from || now - scene.at < 350) return;
+    scene.at = now;
+    let cells;
+    try {
+      const W = 160, H = 90, S = 5;
+      if (!sceneCv) { sceneCv = document.createElement('canvas'); sceneCv.width = W; sceneCv.height = H; }
+      const c = sceneCv.getContext('2d', { willReadFrequently: true });
+      c.drawImage(v, 0, 0, W, H);
+      const d = c.getImageData(0, 0, W, H).data;
+      cells = new Array((W / S) * (H / S)).fill(0);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const i = (y * W + x) * 4;
+        cells[Math.floor(y / S) * (W / S) + Math.floor(x / S)] += (d[i] * 3 + d[i + 1] * 6 + d[i + 2]) / 10 / (S * S);
+      }
+    } catch (e) { return; } // 프레임 오류는 다음에
+    if (!scene.base) { scene.base = cells; return; }
+    const diff = cells.map((x, i) => x - scene.base[i]);
+    const mid = diff.slice().sort((a, b) => a - b)[Math.floor(diff.length / 2)];
+    const changed = diff.filter(x => Math.abs(x - mid) > 22).length;
+    scene.hits = changed > cells.length * 0.1 ? scene.hits + 1 : 0;
+    if (scene.hits >= 2) { wake(); lastActive = now - IDLE_MS + NEAR_MS; return; }
+    scene.base = scene.base.map((x, i) => x + (cells[i] - x) * 0.1); // 햇빛처럼 천천히 바뀌는 것은 따라감
+  }
 
   async function handle(text, at) {
     wake();
