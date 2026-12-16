@@ -26,11 +26,9 @@
   const IDLE_MS = 3 * 60000;   // 이만큼 아무 일이 없으면 화면을 어둡게(잔상 방지). 카메라는 계속 QR을 찾음
   const NEAR_MS = 30000;       // 움직임만 보고 밝아졌으면(지나가던 사람일 수 있음) 이만큼 뒤 다시 어둡게
   const DIM_MSG = '가까이 오면 화면이 밝아집니다 · 안 되면 화면을 눌러 주세요';
-  /* 하루 종일 켜져 있으므로 기기 부담을 줄임: 카메라는 늘 초당 20장(QR은 초당 6번쯤 찾으므로 충분.
-   * 공기계에서 15를 요청하면 실제 7장만 나와 QR이 번질 수 있음, 20은 그대로 20장),
-   * 어두운 화면일 때는 QR 찾기를 0.5초마다로 줄이고 가려진 영상은 그리지 않음(kiosk.html).
-   * 카메라 속도를 화면 상태에 따라 바꾸지 말 것: 공기계에서 바꿀 때마다 카메라가 다시 시작돼 1초 넘게 멈춤(2026-12-17 측정) */
-  const CAM = { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 20 } };
+  /* 하루 종일 켜져 있으므로 어두운 화면일 때는 기기 부담을 줄임: QR 찾기를 0.5초마다로, 가려진 영상은 그리지 않음(kiosk.html).
+   * 카메라 속도(frameRate)는 건드리지 말 것. 공기계에서 측정(2026-12-17): 바꿀 때마다 카메라가 다시 시작돼 1~1.6초 멈춤,
+   * 15를 요청하면 실제 7장(QR이 번질 수 있음), 20은 부담이 줄지 않음 */
   const LOOP_MS = 160, DIM_LOOP_MS = 300, DIM_QR_MS = 500;
   let lastDetect = 0;
   const dimmed = () => document.body.classList.contains('k-dim');
@@ -327,7 +325,7 @@
     active = true;
     const run = ++camRun; // 준비하는 동안 꺼졌는지(또는 다시 켜졌는지) 구분
     try {
-      const s = await navigator.mediaDevices.getUserMedia({ video: CAM, audio: false });
+      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
       if (run !== camRun) { s.getTracks().forEach(t => t.stop()); return; }
       stream = s;
       const v = $('video');
