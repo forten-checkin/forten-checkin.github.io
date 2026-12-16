@@ -26,6 +26,13 @@
   const IDLE_MS = 3 * 60000;   // 이만큼 아무 일이 없으면 화면을 어둡게(잔상 방지). 카메라는 계속 QR을 찾음
   const NEAR_MS = 30000;       // 움직임만 보고 밝아졌으면(지나가던 사람일 수 있음) 이만큼 뒤 다시 어둡게
   const DIM_MSG = '가까이 오면 화면이 밝아집니다 · 안 되면 화면을 눌러 주세요';
+  /* 하루 종일 켜져 있으므로 기기 부담을 줄임: 카메라는 늘 초당 15장(QR은 초당 6번쯤 찾으므로 충분),
+   * 어두운 화면일 때는 QR 찾기를 0.5초마다로 줄이고 가려진 영상은 그리지 않음(kiosk.html).
+   * 카메라 속도를 화면 상태에 따라 바꾸지 말 것: 공기계에서 바꿀 때마다 카메라가 다시 시작돼 1초 넘게 멈춤(2026-12-17 측정) */
+  const CAM = { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 15 } };
+  const LOOP_MS = 160, DIM_LOOP_MS = 300, DIM_QR_MS = 500;
+  let lastDetect = 0;
+  const dimmed = () => document.body.classList.contains('k-dim');
   let scene = null, sceneCv = null; // 어두운 화면일 때 카메라 앞 모습(움직임 판단)
   /* 통신 끊김 대비: 보내지 못한 스캔을 저장해 두었다가 10초마다 다시 보냄.
    * 서버는 QR을 읽은 시각으로 기록하고, 읽은 뒤 10분(QR_SEND_MS)까지 받아 줌 → 여유를 두고 9분 지나면 버림 */
@@ -319,7 +326,7 @@
     active = true;
     const run = ++camRun; // 준비하는 동안 꺼졌는지(또는 다시 켜졌는지) 구분
     try {
-      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      const s = await navigator.mediaDevices.getUserMedia({ video: CAM, audio: false });
       if (run !== camRun) { s.getTracks().forEach(t => t.stop()); return; }
       stream = s;
       const v = $('video');
@@ -357,11 +364,13 @@
       let text = null;
       const at = Clock.now(); // 이 화면을 읽은 시각
       try {
-        if (detector) {
+        const look = !dimmed() || mono() - lastDetect >= DIM_QR_MS; // 어두울 때는 QR을 덜 자주 찾음(움직임은 매번 살핌)
+        if (look) lastDetect = mono();
+        if (look && detector) {
           const codes = await detector.detect(v);
           const same = pend && codes.find(c => c.rawValue.indexOf('PT3.' + pend.dev + '.') === 0);
           if (codes.length) text = (same || codes[0]).rawValue;
-        } else if (window.jsQR) {
+        } else if (look && window.jsQR) {
           const c = $('canvas');
           const scale = Math.min(1, 640 / (v.videoWidth || 640));
           c.width = Math.round(v.videoWidth * scale);
@@ -374,10 +383,10 @@
         }
       } catch (e) { /* 프레임 오류는 무시하고 다음 프레임 */ }
       if (text) await handle(text, at);
-      else if (document.body.classList.contains('k-dim')) lookAround(v);
+      else if (dimmed()) lookAround(v);
       else if (pend && mono() - pend.seen > 2500) hold(null);
     }
-    setTimeout(scanLoop, 160, run);
+    setTimeout(scanLoop, dimmed() ? DIM_LOOP_MS : LOOP_MS, run);
   }
 
   /** 첫 QR을 읽으면 화면에 '그대로 들고 계세요' 표시 */
@@ -394,7 +403,7 @@
    *  화면을 32×18칸 밝기로 줄여 평소 모습과 비교, 10% 넘는 칸이 두 번 이어서 달라지면 밝힘. 전체 밝기 변화(조명·자동 노출)는 뺌. 영상은 저장하거나 보내지 않음 */
   function lookAround(v) {
     const now = mono();
-    if (!scene || now < scene.from || now - scene.at < 350) return;
+    if (!scene || now < scene.from || now - scene.at < 250) return;
     scene.at = now;
     let cells;
     try {
