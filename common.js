@@ -149,6 +149,8 @@
       h += '<div class="who"><span class="name">' + esc(p.name) + '</span>' + (mine ? '<span class="tag me">나</span>' : '');
       if (p.leave) h += '<span class="note">' + esc(p.leave) + '</span>';
       if (p.leavePending) h += '<span class="note pend">' + esc(p.leavePending) + '</span>';
+      // 교육·출장: 공개 화면에는 구분만, 관리자 화면에는 시각·현장출근·현장퇴근까지
+      if (opts.admin ? p.tripText : p.trip) h += '<span class="note">' + esc(opts.admin ? p.tripText : p.trip) + '</span>';
       if (p.kind === '수동') h += '<span class="tag">수동</span>';
       // 관리자: 15시 근무가 있는 날·근무 예외는 근무조 표시(누르면 근무 바꾸기). 공개 화면: 근무 예외만 '근무 변경'
       if (opts.admin && (day.night || p.shiftFrom === '예외')) h += '<button type="button" class="tag shift' + (p.shiftFrom === '예외' ? ' changed' : '') + '" data-act="shift" data-emp="' + esc(p.empId) + '" data-name="' + esc(p.name) + '" data-shift="' + esc(p.shift || 'day') + '" data-ex="' + (p.shiftFrom === '예외' ? '1' : '') + '" title="근무 바꾸기' + (p.shiftNote ? ' · ' + esc(p.shiftNote) : '') + '">' + (p.shift === 'night' ? '15시' : '주간') + (p.shiftFrom === '예외' ? ' · 변경' : p.shiftFrom === '휴가 신청' ? ' · 신청' : '') + '</button>';
@@ -165,7 +167,7 @@
         const who = ' data-emp="' + esc(p.empId) + '" data-name="' + esc(p.name) + '"';
         if (p.recordId && p.inAt) h += '<button class="btn sm" data-act="adjust" data-rec="' + esc(p.recordId) + '"' + who + ' data-slot="' + esc(p.slot) + '" data-off="' + esc(p.off) + '">시간 조정</button>';
         else if (!p.fullDay || p.recordId) h += '<button class="btn sm" data-act="manual"' + who + '>출근 입력</button>';
-        if (!p.fullDay || p.recordId) h += '<button class="btn sm" data-act="out"' + who + ' data-out="' + esc(p.outAt || p.outPlan || '') + '">퇴근 입력</button>';
+        if (!p.fullDay || p.recordId) h += '<button class="btn sm" data-act="out"' + who + ' data-out="' + esc(p.outAt || p.outPlan || '') + '"' + (p.tripWait ? ' data-memo="' + esc(p.tripText.slice(0, 2) + ' 확인') + '"' : '') + '>퇴근 입력</button>';
         if (p.recordId) h += '<button class="btn sm del" data-act="delete" data-rec="' + esc(p.recordId) + '" data-name="' + esc(p.name) + '">기록 삭제</button>';
         h += '</div>';
       }
@@ -185,9 +187,10 @@
     if (p.earlyMin > 0) flags.push('<span class="flag bad">조퇴 ' + p.earlyMin + '분</span>');
     if (p.overMin > 0) flags.push('<span class="flag">예정 이후 ' + p.overMin + '분</span>');
     if (p.outMissing) flags.push('<span class="flag bad">퇴근 미체크 → 자동 ' + esc(p.outPlan) + '</span>');
+    if (p.tripWait) flags.push('<span class="flag bad">' + esc(p.tripWait) + ' · 확인 필요</span>');
     if (!p.inAt && !p.outAt && !flags.length) return p.memo ? '<span class="note">' + esc(p.memo) + '</span>' : '';
-    const out = p.outAt ? esc(p.outAt) + (p.outKind === '수동' ? '(수동)' : '') : p.outAuto ? esc(p.outAuto) + ' 자동' : '-';
-    return '<span class="note io"><span>출근 ' + esc(p.inAt || '-') + (p.kind === '수동' ? '(수동)' : '') + '</span><i> · </i><span>퇴근 ' + out + '</span>' + (p.memo ? '<i> · </i><span class="memo">' + esc(p.memo) + '</span>' : '') + '</span>' + flags.join('');
+    const out = p.outAt ? esc(p.outAt) + (p.outKind === '수동' ? '(수동)' : '') : p.outAuto ? esc(p.outAuto) + (p.tripOut ? '(' + esc(p.trip) + ')' : ' 자동') : '-';
+    return '<span class="note io"><span>출근 ' + esc(p.inAt || '-') + (p.tripIn ? '(' + esc(p.trip) + ')' : p.kind === '수동' ? '(수동)' : '') + '</span><i> · </i><span>퇴근 ' + out + '</span>' + (p.memo ? '<i> · </i><span class="memo">' + esc(p.memo) + '</span>' : '') + '</span>' + flags.join('');
   }
 
   function qrSvg(text, cell) {

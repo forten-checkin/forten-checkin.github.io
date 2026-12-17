@@ -163,7 +163,7 @@
     const b = e.target.closest('button[data-act]');
     if (!b) return;
     if (b.dataset.act === 'manual') openManual(b.dataset.emp);
-    if (b.dataset.act === 'out') openOut(b.dataset.emp, b.dataset.name, b.dataset.out);
+    if (b.dataset.act === 'out') openOut(b.dataset.emp, b.dataset.name, b.dataset.out, b.dataset.memo);
     if (b.dataset.act === 'shift') openShift(b.dataset.emp, b.dataset.name);
     if (b.dataset.act === 'adjust') openManual(b.dataset.emp, { recordId: b.dataset.rec, slot: b.dataset.slot, off: b.dataset.off, name: b.dataset.name });
     if (b.dataset.act === 'delete') {
@@ -326,7 +326,7 @@
   };
 
   /* ───── 퇴근 수동 입력 (퇴근 미체크·잘못 찍은 퇴근 고치기). 그날 기록이 없으면 퇴근만 있는 기록(출근 미체크) ───── */
-  function openOut(empId, name, out) {
+  function openOut(empId, name, out, memo) {
     const emps = dayEmployees.length ? dayEmployees : (overview ? overview.employees : []);
     $('mo-emp').innerHTML = emps.map(e => '<option value="' + esc(e.empId) + '">' + esc(e.name) + '</option>').join('');
     if (empId) $('mo-emp').value = empId;
@@ -334,7 +334,7 @@
     $('mo-title').textContent = (name ? name + '님 ' : '') + '퇴근 입력';
     $('mo-time').value = out === '24:00' ? '00:00' : (out || ''); // 시간 입력칸은 24:00이 없어 00:00(자정)으로
     $('mo-time').dispatchEvent(new Event('input', { bubbles: true }));
-    $('mo-memo').value = '';
+    $('mo-memo').value = memo || '';
     $('m-out').hidden = false;
   }
   $('mo-cancel').onclick = () => { $('m-out').hidden = true; };
@@ -541,10 +541,10 @@
   }
 
   // 구분별 색: QR(시험 포함) 초록, 수동 파랑, 휴가 주황, 미체크·출근 미체크 빨강
-  const KIND_CLS = { QR: 'done', '테스트': 'done', '수동': 'manual', '휴가': 'leave', '미체크': 'missing', '출근 미체크': 'missing' };
+  const KIND_CLS = { QR: 'done', '테스트': 'done', '수동': 'manual', '출장': 'trip', '교육': 'trip', '휴가': 'leave', '미체크': 'missing', '출근 미체크': 'missing' };
   const kindOf = x => x.kind || (x.outAt ? '출근 미체크' : '');
-  /** 퇴근 칸: 실제 퇴근, 없으면 지난 날은 '미체크 → 자동(퇴근 예정)' */
-  const outOf = x => x.outAt ? x.outAt + (x.outKind === '수동' ? '(수동)' : '') : (x.inAt && x.date < todayStr() ? '미체크 → ' + (x.off || '?') : '');
+  /** 퇴근 칸: 실제 퇴근, 현장퇴근·15시 근무 자동 퇴근, 없으면 지난 날은 '미체크 → 자동(퇴근 예정)' */
+  const outOf = x => x.outAt ? x.outAt + (x.outKind === '수동' ? '(수동)' : '') : x.outAuto ? x.outAuto + (x.tripOut ? '(' + x.trip + ')' : '(자동)') : (x.inAt && x.date < todayStr() ? '미체크 → ' + (x.off || '?') : '');
   function shownMonthRows() { const emp = $('m-emp').value; return emp ? monthRows.filter(x => x.empId === emp) : monthRows; }
   function shownIssues() { const emp = $('m-emp').value; return emp ? monthIssues.filter(x => x.empId === emp) : monthIssues; }
   /* 이상 목록: 미체크·지각·조퇴·출근/퇴근 미체크(빨강), 연장·휴일 근무(기록용) */
@@ -568,7 +568,7 @@
     const el = $('m-table'), rows = shownMonthRows();
     const n = k => rows.filter(x => KIND_CLS[kindOf(x)] === k).length;
     $('m-sum').hidden = !monthRows.length;
-    $('m-sum').innerHTML = [['done', '출근(QR)'], ['manual', '수동'], ['leave', '휴가'], ['missing', '미체크']].map(([k, t]) => '<span class="' + (n(k) ? 'c-' + k : 'c-zero') + '">' + t + ' <b>' + n(k) + '</b></span>').join('');
+    $('m-sum').innerHTML = [['done', '출근(QR)'], ['manual', '수동']].concat(n('trip') ? [['trip', '출장·교육']] : [], [['leave', '휴가'], ['missing', '미체크']]).map(([k, t]) => '<span class="' + (n(k) ? 'c-' + k : 'c-zero') + '">' + t + ' <b>' + n(k) + '</b></span>').join('');
     if (!rows.length) { el.innerHTML = '<div class="empty">기록이 없습니다.</div>'; return; }
     el.innerHTML = '<table class="grid"><thead><tr><th>날짜</th><th>이름</th><th>출근</th><th>퇴근</th><th>인정 출근</th><th>퇴근 예정</th><th>구분</th><th>메모</th></tr></thead><tbody>'
       + rows.map(x => '<tr>' + dayShort(x.date) + '<td class="nowrap">' + esc(x.name) + '</td><td><b>' + esc(x.inAt || '') + '</b></td><td><b>' + esc(outOf(x)) + '</b></td><td>' + esc(x.slot) + '</td><td>' + esc(x.off) + '</td><td><span class="badge ' + (KIND_CLS[kindOf(x)] || 'pending') + '">' + esc(kindOf(x)) + '</span></td><td>' + esc(x.memo) + '</td></tr>').join('')

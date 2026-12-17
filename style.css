@@ -107,6 +107,7 @@ body > .notice { margin: 0; border-radius: 0; text-align: center; }
 .board-sum .c-done b { color: var(--done); }
 .board-sum .c-missing b { color: var(--missing); }
 .board-sum .c-leave b { color: var(--leave); }
+.board-sum .c-trip b { color: var(--primary); }
 .board-sum .c-manual b { color: var(--primary); }
 .board-sum .c-zero b { color: var(--sub); font-weight: 600; }
 .c-done { background: var(--done-bg); color: var(--done); }
@@ -129,7 +130,14 @@ body > .notice { margin: 0; border-radius: 0; text-align: center; }
 .who .flag.bad { background: var(--missing-bg); color: var(--missing); }
 .who .note.io i { font-style: normal; }
 .who .note.io > span:not(.memo) { white-space: nowrap; }
-@media (max-width: 600px) { .who .note.io > span { display: block; } .who .note.io i { display: none; } }
+/* 관리자 명단(휴대폰): 이름 줄에만 시각·상태를 두고, 그 아래 근무·휴가·출장·출퇴근 글은 줄 전체 폭을 씀 */
+@media (max-width: 600px) {
+  .board-list .row:has(.row-actions) > :is(.who, .times, .badge) { grid-row: 1; }
+  .board-list .row:has(.row-actions) > .who { grid-column: 1 / -1; }
+  .board-list .row:has(.row-actions) > .times { grid-column: 2; }
+  .board-list .row:has(.row-actions) > .badge { grid-column: 3; }
+  .board-list .row:has(.row-actions) .who .name { flex-basis: 100%; }
+}
 /* 개인 앱: 내 출퇴근 기록 */
 .my-month .mm-head { display: flex; justify-content: space-between; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 14px; }
 .my-month .mm-head h2 { margin: 0; }
@@ -192,6 +200,7 @@ body > .notice { margin: 0; border-radius: 0; text-align: center; }
 .badge.pending::before { background: none; box-shadow: inset 0 0 0 1.5px currentColor; }
 .badge.missing { color: var(--missing); }
 .badge.leave { color: var(--leave); }
+.badge.trip { color: var(--primary); }
 .row-actions { grid-column: 1 / -1; display: flex; gap: 6px; margin-top: 4px; }
 .row-actions .btn { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 1px var(--btn-line); }
 .row-actions .btn:hover { background: #f7f6f3; }
