@@ -114,12 +114,12 @@ body > .notice { margin: 0; border-radius: 0; text-align: center; }
 .c-missing { background: var(--missing-bg); color: var(--missing); }
 .c-leave { background: var(--leave-bg); color: var(--leave); }
 .board-list { list-style: none; margin: 0; padding: 0; }
-.board-list .row { display: grid; grid-template-columns: minmax(0, 1fr) auto 62px; align-items: center; gap: 4px 12px; padding: 13px 4px; border-top: 1px solid var(--line); }
+.board-list .row { display: grid; grid-template-columns: minmax(0, 1fr) auto 62px; align-items: baseline; gap: 4px 12px; padding: 13px 4px; border-top: 1px solid var(--line); }
 .board-list .row:first-child { border-top: 0; }
 .who { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 7px; min-width: 0; }
 .who .name { font-weight: 600; font-size: 17px; }
 .who .note { font-size: 14px; color: var(--sub); flex-basis: 100%; }
-.board-list .row.me { background: var(--primary-soft); border-radius: 8px; padding-left: 10px; padding-right: 8px; border-top-color: transparent; }
+.board-list .row.me { background: var(--primary-soft); border-radius: 8px; margin: 0 -8px; padding-left: 12px; padding-right: 12px; border-top-color: transparent; }
 .board-list .row.me + .row { border-top-color: transparent; }
 .who .tag.me { background: var(--primary); color: #fff; }
 .who .note.pend { color: var(--leave); font-weight: 600; }
@@ -183,7 +183,7 @@ body > .notice { margin: 0; border-radius: 0; text-align: center; }
 .times b { font-weight: 700; }
 .times .arrow { color: #9a9b96; margin: 0 6px; font-weight: 400; }
 .times .arrow + b { font-weight: 600; color: var(--text); }
-.times.from-leave, .times.from-leave b { color: var(--sub); font-weight: 600; }
+.times.from-leave, .times.from-leave b { color: var(--sub); }
 /* 상태 표시: 칩 대신 색 점 + 글자 */
 .badge { font-size: 14px; font-weight: 700; padding: 4px 0 4px 15px; white-space: nowrap; text-align: left; position: relative; }
 .badge::before { content: ""; position: absolute; left: 2px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: currentColor; }
@@ -379,6 +379,10 @@ body.deputy [data-act="delete"] { display: none; }
 .board-group + .board-list .row:first-child { border-top: 0; }
 .who button.tag.shift { border: 1px solid var(--btn-line); background: #fff; color: var(--ink); cursor: pointer; font: inherit; font-size: 12px; font-weight: 700; padding: 0 6px; border-radius: 4px; }
 .who button.tag.shift:hover { background: #f7f6f3; }
+/* 근무 표시 자리를 이름 길이와 상관없이 같게: 넓으면 이름 옆 같은 칸, 좁으면 늘 이름 아래 */
+.who:has(button.tag.shift) .name { min-width: 3em; }
+.who:has(button.tag.shift) :is(.note, .flag) { order: 1; }
+@media (max-width: 600px) { .who:has(button.tag.shift) .name { flex-basis: 100%; } }
 .who button.tag.shift.changed { border-color: var(--primary); color: var(--primary); }
 .reason-picks.two { grid-template-columns: 1fr 1fr; }
 /* 칸이 많아 휴대폰에서 길어져도 [저장]은 늘 보이게 */
