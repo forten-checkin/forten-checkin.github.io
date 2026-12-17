@@ -157,14 +157,14 @@
   $('d-today').onclick = () => { $('d-date').value = (overview && overview.today) || todayStr(); loadDay(); };
   $('d-add').onclick = () => openManual('');
   $('d-add-out').onclick = () => openOut('', '', '');
-  $('d-shift').onclick = () => openShift('', '', '', false);
+  $('d-shift').onclick = () => openShift('', '');
 
   $('d-board').addEventListener('click', async e => {
     const b = e.target.closest('button[data-act]');
     if (!b) return;
     if (b.dataset.act === 'manual') openManual(b.dataset.emp);
     if (b.dataset.act === 'out') openOut(b.dataset.emp, b.dataset.name, b.dataset.out);
-    if (b.dataset.act === 'shift') openShift(b.dataset.emp, b.dataset.name, b.dataset.shift, !!b.dataset.ex);
+    if (b.dataset.act === 'shift') openShift(b.dataset.emp, b.dataset.name);
     if (b.dataset.act === 'adjust') openManual(b.dataset.emp, { recordId: b.dataset.rec, slot: b.dataset.slot, off: b.dataset.off, name: b.dataset.name });
     if (b.dataset.act === 'delete') {
       const sent = curSend && curSend.sent;
@@ -175,27 +175,62 @@
   });
 
   /* ───── 근무 바꾸기(개인 근무 예외, 3단계) ───── */
-  let shiftPick = '';
-  function setShift(v) { shiftPick = v; $('sh-picks').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === v)); }
-  function openShift(empId, name, cur, isEx) {
+  let shiftPick = '', startPick = '', shSeq = 0;
+  const pickOn = (id, key, v) => $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset[key] === v));
+  function setShift(v) { shiftPick = v; pickOn('sh-picks', 's', v); shiftFields(); }
+  function setStart(v) { startPick = v; pickOn('sh-starts', 't', v); }
+  function shiftFields() {
+    const lv = $('sh-leave').value;
+    $('sh-start-wrap').hidden = shiftPick !== 'day';
+    $('sh-range').hidden = lv !== 'part';
+    $('sh-rest-wrap').hidden = lv !== 'front' && lv !== 'back';
+  }
+  /** 이미 바꿔 둔 근무(shiftSet: 출근 시각·휴가 포함)를 칸에 채움 → 그대로 저장해도 지워지지 않음 */
+  function fillShift(x, flip) {
+    const s = x && x.shiftSet;
+    setStart(s ? s.start : '');
+    $('sh-leave').value = s ? s.leave : ''; $('sh-from').value = s ? s.from : ''; $('sh-to').value = s ? s.to : ''; $('sh-rest').checked = !!(s && s.rest);
+    $('sh-memo').value = s && x.shiftNote ? x.shiftNote : '';
+    $('sh-remove').hidden = !s;
+    // 새로 바꾸려고 연 것이면 지금 근무의 반대를, 휴가 줄이면 지금 근무를 골라 둠
+    setShift(s ? x.shift : x && flip ? (x.shift === 'night' ? 'day' : 'night') : '');
+  }
+  /** 고른 날짜·직원의 지금 근무를 찾아 칸을 채움. 보고 있는 날이 아니면 서버에서 받음 */
+  async function loadShift(flip) {
+    const date = $('sh-date').value, emp = $('sh-emp').value, seq = ++shSeq;
+    const find = d => (d.people || []).find(p => p.empId === emp);
+    if (curDay && curDay.date === date) return fillShift(find(curDay), flip);
+    $('sh-save').disabled = true;
+    try { const r = await call('admin.day', { date: date }); if (seq === shSeq) fillShift(find(r.day), false); }
+    catch (e) { if (seq === shSeq) { fillShift(null); toast(e.message, 'err'); } }
+    finally { if (seq === shSeq) $('sh-save').disabled = false; }
+  }
+  function openShift(empId, name) {
     const emps = dayEmployees.length ? dayEmployees : (overview ? overview.employees : []);
     $('sh-emp').innerHTML = emps.map(e => '<option value="' + esc(e.empId) + '">' + esc(e.name) + '</option>').join('');
     if (empId) $('sh-emp').value = empId;
     $('sh-date').value = $('d-date').value || todayStr();
     $('sh-title').textContent = (name ? name + '님 ' : '') + '근무 바꾸기';
-    // 지금 근무의 반대를 골라 둠(바꾸려고 연 것이라). 근무 예외면 그대로 보여 줌
-    setShift(cur ? (isEx ? cur : cur === 'night' ? 'day' : 'night') : '');
-    $('sh-memo').value = '';
-    $('sh-remove').hidden = !isEx;
     $('m-shift').hidden = false;
+    loadShift(!!empId);
   }
+  $('sh-date').onchange = () => { $('sh-title').textContent = '근무 바꾸기'; loadShift(false); };
+  $('sh-emp').onchange = () => { $('sh-title').textContent = '근무 바꾸기'; loadShift(false); };
+  $('sh-leave').onchange = shiftFields;
   $('sh-picks').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (b) setShift(b.dataset.s); });
-  $('sh-cancel').onclick = () => { $('m-shift').hidden = true; };
+  $('sh-starts').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (b) setStart(b.dataset.t); });
+  $('sh-cancel').onclick = () => { shSeq++; $('sh-save').disabled = false; $('m-shift').hidden = true; };
   async function saveShift(op) {
-    if (op !== 'remove' && !shiftPick) return toast('근무를 골라 주세요.', 'err');
+    const lv = $('sh-leave').value, half = lv === 'front' || lv === 'back';
+    if (op !== 'remove') {
+      if (!shiftPick) return toast('근무를 골라 주세요.', 'err');
+      if (half && shiftPick === 'day' && !startPick) return toast('반차는 출근 시각을 골라야 합니다.', 'err');
+      if (lv === 'part' && !($('sh-from').value && $('sh-to').value)) return toast('휴가 시작과 종료 시각을 넣어 주세요.', 'err');
+    }
     const btn = $('sh-save'); btn.disabled = true;
     try {
-      await call('admin.shift', { date: $('sh-date').value, empId: $('sh-emp').value, shift: shiftPick, memo: $('sh-memo').value.trim(), op: op || 'set' });
+      await call('admin.shift', { date: $('sh-date').value, empId: $('sh-emp').value, shift: shiftPick, start: shiftPick === 'day' ? startPick : '', leave: lv,
+        from: lv === 'part' ? $('sh-from').value : '', to: lv === 'part' ? $('sh-to').value : '', rest: half && $('sh-rest').checked, memo: $('sh-memo').value.trim(), op: op || 'set' });
       $('m-shift').hidden = true;
       toast(op === 'remove' ? '원래 근무로 되돌렸습니다.' : '근무를 바꿨습니다.', 'ok');
       $('d-date').value = $('sh-date').value;
@@ -203,7 +238,7 @@
     } catch (e) { toast(e.message, 'err'); } finally { btn.disabled = false; }
   }
   $('sh-save').onclick = () => saveShift('set');
-  $('sh-remove').onclick = () => { if (confirm('바꾼 근무를 지우고 근무일정대로 되돌릴까요?')) saveShift('remove'); };
+  $('sh-remove').onclick = () => { if (confirm('바꾼 근무(출근 시각·휴가 포함)를 지우고 근무일정대로 되돌릴까요?')) saveShift('remove'); };
 
   /* ───── 수동 입력 ───── */
   const PICKS = ['08:00', '08:30', '09:00', '09:30', '10:00']; // 그 밖의 시각은 인정 출근 칸에서 직접 선택
@@ -515,6 +550,7 @@
   /* 이상 목록: 미체크·지각·조퇴·출근/퇴근 미체크(빨강), 연장·휴일 근무(기록용) */
   const ISSUE_KINDS = ['미체크', '지각', '조퇴', '출근 미체크', '퇴근 미체크', '연장', '휴일 근무'];
   const ISSUE_BAD = { '미체크': 1, '지각': 1, '조퇴': 1, '출근 미체크': 1, '퇴근 미체크': 1 };
+  const dayShort = d => '<td title="' + esc(d) + '" class="nowrap">' + Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10)) + ' (' + '일월화수목금토'.charAt(new Date(d + 'T12:00:00Z').getUTCDay()) + ')</td>';
   function renderIssues() {
     const el = $('m-table'), rows = shownIssues();
     $('m-sum').hidden = true;
@@ -522,7 +558,7 @@
     const sum = '<div class="issue-sum">' + ISSUE_KINDS.map(k => '<span class="' + (ISSUE_BAD[k] ? 'bad' : '') + '">' + esc(k) + ' <b>' + cnt(k) + '</b></span>').join('') + '</div>';
     if (!rows.length) { el.innerHTML = sum + '<div class="empty">이상 항목이 없습니다.</div>'; return; }
     el.innerHTML = sum + '<table class="grid"><thead><tr><th>날짜</th><th>이름</th><th>구분</th><th>내용</th></tr></thead><tbody>'
-      + rows.map(x => '<tr><td>' + esc(x.date) + '</td><td>' + esc(x.name) + '</td><td><span class="badge ' + (ISSUE_BAD[x.kind] ? 'missing' : 'manual') + '">' + esc(x.kind) + '</span></td><td>' + esc(x.text) + '</td></tr>').join('')
+      + rows.map(x => '<tr>' + dayShort(x.date) + '<td class="nowrap">' + esc(x.name) + '</td><td><span class="badge ' + (ISSUE_BAD[x.kind] ? 'missing' : 'manual') + '">' + esc(x.kind) + '</span></td><td>' + esc(x.text) + '</td></tr>').join('')
       + '</tbody></table><p class="muted" style="margin:8px 4px 0;font-size:13px">고칠 기록은 일별 현황에서 그 날짜를 골라 수정합니다. 연장·휴일 근무는 기록용입니다.</p>';
   }
   function renderMonth() {
@@ -532,11 +568,10 @@
     const el = $('m-table'), rows = shownMonthRows();
     const n = k => rows.filter(x => KIND_CLS[kindOf(x)] === k).length;
     $('m-sum').hidden = !monthRows.length;
-    $('m-sum').innerHTML = '<span class="c-done">출근(QR) <b>' + n('done') + '</b></span><span class="c-manual">수동 <b>' + n('manual') + '</b></span>'
-      + '<span class="c-leave">휴가 <b>' + n('leave') + '</b></span><span class="c-missing">미체크 <b>' + n('missing') + '</b></span>';
+    $('m-sum').innerHTML = [['done', '출근(QR)'], ['manual', '수동'], ['leave', '휴가'], ['missing', '미체크']].map(([k, t]) => '<span class="' + (n(k) ? 'c-' + k : 'c-zero') + '">' + t + ' <b>' + n(k) + '</b></span>').join('');
     if (!rows.length) { el.innerHTML = '<div class="empty">기록이 없습니다.</div>'; return; }
     el.innerHTML = '<table class="grid"><thead><tr><th>날짜</th><th>이름</th><th>출근</th><th>퇴근</th><th>인정 출근</th><th>퇴근 예정</th><th>구분</th><th>메모</th></tr></thead><tbody>'
-      + rows.map(x => '<tr><td>' + esc(x.date) + '</td><td>' + esc(x.name) + '</td><td><b>' + esc(x.inAt || '') + '</b></td><td><b>' + esc(outOf(x)) + '</b></td><td>' + esc(x.slot) + '</td><td>' + esc(x.off) + '</td><td><span class="badge ' + (KIND_CLS[kindOf(x)] || 'pending') + '">' + esc(kindOf(x)) + '</span></td><td>' + esc(x.memo) + '</td></tr>').join('')
+      + rows.map(x => '<tr>' + dayShort(x.date) + '<td class="nowrap">' + esc(x.name) + '</td><td><b>' + esc(x.inAt || '') + '</b></td><td><b>' + esc(outOf(x)) + '</b></td><td>' + esc(x.slot) + '</td><td>' + esc(x.off) + '</td><td><span class="badge ' + (KIND_CLS[kindOf(x)] || 'pending') + '">' + esc(kindOf(x)) + '</span></td><td>' + esc(x.memo) + '</td></tr>').join('')
       + '</tbody></table>';
   }
   $('m-load').onclick = loadMonth;

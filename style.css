@@ -58,11 +58,11 @@ a { color: var(--primary); }
 .check { display: flex; gap: 9px; align-items: flex-start; font-size: 14px; color: var(--text); margin: 4px 0 16px; }
 .check input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--btn); }
 
-.notice { padding: 12px 14px; border-radius: 8px; border-left: 3px solid currentColor; font-size: 14px; font-weight: 600; line-height: 1.5; margin-bottom: 12px; }
+.notice { padding: 12px 14px; border-radius: 8px; font-size: 14px; font-weight: 600; line-height: 1.5; margin-bottom: 12px; }
 .notice.warn { background: var(--leave-bg); color: var(--leave); }
 .notice.err { background: var(--missing-bg); color: var(--missing); }
 .notice.ok { background: var(--done-bg); color: var(--done); }
-body > .notice { margin: 0; border-radius: 0; border-left: 0; text-align: center; }
+body > .notice { margin: 0; border-radius: 0; text-align: center; }
 
 .steps { margin: 0 0 14px; padding: 0; list-style: none; counter-reset: s; }
 .steps li { counter-increment: s; position: relative; padding: 9px 0 9px 42px; font-size: 16px; line-height: 1.5; }
@@ -108,6 +108,7 @@ body > .notice { margin: 0; border-radius: 0; border-left: 0; text-align: center
 .board-sum .c-missing b { color: var(--missing); }
 .board-sum .c-leave b { color: var(--leave); }
 .board-sum .c-manual b { color: var(--primary); }
+.board-sum .c-zero b { color: var(--sub); font-weight: 600; }
 .c-done { background: var(--done-bg); color: var(--done); }
 .c-pending { background: var(--pending-bg); color: var(--pending); }
 .c-missing { background: var(--missing-bg); color: var(--missing); }
@@ -126,6 +127,9 @@ body > .notice { margin: 0; border-radius: 0; border-left: 0; text-align: center
 .who .tag.out { background: var(--soft); color: var(--sub); border: 1px solid var(--line); }
 .who .flag { font-size: 12px; font-weight: 700; background: var(--soft); color: var(--sub); padding: 1px 6px; border-radius: 4px; }
 .who .flag.bad { background: var(--missing-bg); color: var(--missing); }
+.who .note.io i { font-style: normal; }
+.who .note.io > span:not(.memo) { white-space: nowrap; }
+@media (max-width: 600px) { .who .note.io > span { display: block; } .who .note.io i { display: none; } }
 /* 개인 앱: 내 출퇴근 기록 */
 .my-month .mm-head { display: flex; justify-content: space-between; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 14px; }
 .my-month .mm-head h2 { margin: 0; }
@@ -241,6 +245,7 @@ table.grid .badge { display: inline-block; padding: 3px 0 3px 15px; }
 .day-locked #d-board button[data-act]:not(.tag), .day-locked #d-add, .day-locked #d-add-out, .day-locked #d-shift { display: none; }
 .day-locked #d-board button.tag.shift { pointer-events: none; }
 .table-scroll { overflow-x: auto; }
+.grid .nowrap { white-space: nowrap; }
 .issue-sum { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 4px 4px 12px; font-size: 14px; color: var(--sub); }
 .issue-sum b { color: var(--ink); font-size: 16px; }
 .issue-sum .bad b { color: var(--missing); }
@@ -348,6 +353,14 @@ body.deputy [data-act="delete"] { display: none; }
   .times { font-size: 17px; }
   .board-sum span { padding: 8px 11px; }
 }
+/* 손가락으로 누르는 화면: 버튼 높이·폭 44px 이상 */
+@media (pointer: coarse), (max-width: 600px) {
+  .btn.sm, .linkbtn, .slot-picks button, .reason-picks button, .mm-nav .mm-arrow { min-height: 44px; }
+  .day-nav .btn.fit { min-width: 44px; }
+  .mm-nav .mm-arrow { width: 44px; }
+  .who button.tag.shift { min-height: 32px; padding: 0 10px; }
+  .foot .linkbtn, .notice .linkbtn { min-height: 0; padding: 10px 6px; }
+}
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 /* PC '내 근무기록'(record.html) */
@@ -368,7 +381,9 @@ body.deputy [data-act="delete"] { display: none; }
 .who button.tag.shift:hover { background: #f7f6f3; }
 .who button.tag.shift.changed { border-color: var(--primary); color: var(--primary); }
 .reason-picks.two { grid-template-columns: 1fr 1fr; }
-#m-shift .linkbtn { display: block; margin: 10px auto 0; color: var(--danger-ink); }
+/* 칸이 많아 휴대폰에서 길어져도 [저장]은 늘 보이게 */
+#m-shift .fx-btns { position: sticky; bottom: -20px; background: var(--card); margin: 0 -20px -20px; padding: 12px 20px 20px; }
+#m-shift .linkbtn { display: block; padding-top: 24px; margin: 10px auto 0; color: var(--danger-ink); }
 
 /* 2차 검토: 자정 버튼, QR 화면 요약 띠, 내 기록 이상일·접기, 날짜 이동, 탭 배지, 보고서 주 구분선 */
 .time-mid { display: flex; gap: 8px; align-items: center; }

@@ -187,7 +187,7 @@
     if (p.outMissing) flags.push('<span class="flag bad">퇴근 미체크 → 자동 ' + esc(p.outPlan) + '</span>');
     if (!p.inAt && !p.outAt && !flags.length) return p.memo ? '<span class="note">' + esc(p.memo) + '</span>' : '';
     const out = p.outAt ? esc(p.outAt) + (p.outKind === '수동' ? '(수동)' : '') : p.outAuto ? esc(p.outAuto) + ' 자동' : '-';
-    return '<span class="note">출근 ' + esc(p.inAt || '-') + (p.kind === '수동' ? '(수동)' : '') + ' · 퇴근 ' + out + (p.memo ? ' · ' + esc(p.memo) : '') + '</span>' + flags.join('');
+    return '<span class="note io"><span>출근 ' + esc(p.inAt || '-') + (p.kind === '수동' ? '(수동)' : '') + '</span><i> · </i><span>퇴근 ' + out + '</span>' + (p.memo ? '<i> · </i><span class="memo">' + esc(p.memo) + '</span>' : '') + '</span>' + flags.join('');
   }
 
   function qrSvg(text, cell) {

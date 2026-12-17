@@ -8,7 +8,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="style.css?v=2612170853">
+<link rel="stylesheet" href="style.css?v=2612171034">
 <title>포텐 출근 · 체크기</title>
 <style>
   /* 체크기(공기계) 전용: 벽에 하루 종일 켜 두는 화면이라 어두운 흑연색, 멀리서도 읽히게 크게.
@@ -114,6 +114,19 @@
     .k-top { grid-column: 1 / -1; }
     .k-cam { max-height: 62vh; }
     .k-wrap:has(> .k-board[hidden]) { grid-template-columns: 1fr; }
+    /* 명단은 한 줄에 한 명(두 칸이면 이름과 시각이 붙고 휴가 글자가 세 줄로 접힘) */
+    .k-board .board-list { grid-template-columns: 1fr; }
+    .k-board .board-list .row { grid-template-columns: minmax(0, 1fr) auto 76px; padding: 11px 4px; gap: 2px 18px; }
+    .k-board .board-list .row:nth-child(2) { border-top: 1px solid var(--k-line); }
+    .k-board .who { gap: 0 12px; }
+    .k-board .who .name { font-size: 22px; }
+    .k-board .who .note { font-size: 16px; flex-basis: auto; white-space: nowrap; }
+    .k-board .times { font-size: 23px; }
+    .k-board .badge { font-size: 17px; }
+    /* 주간·15시가 함께 있는 날은 묶음 제목이 더 들어가므로 줄을 좁혀 한 화면에 */
+    .k-board:has(.board-group) .board-list .row { padding: 5px 4px; }
+    .k-board:has(.board-group) .board-group { margin-top: 8px; padding-bottom: 3px; }
+    .k-board:has(.board-group) .board-sum b { font-size: 23px; }
   }
 </style>
 </head>
@@ -153,9 +166,9 @@
 <div class="k-hint" id="k-hint">화면을 한 번 누르면 전체화면과 소리가 켜집니다</div>
 <canvas id="canvas" hidden></canvas>
 
-<script src="config.js?v=2612170853"></script>
-<script src="vendor/jsQR.js?v=2612170853"></script>
-<script src="common.js?v=2612170853"></script>
-<script src="kiosk.js?v=2612170853"></script>
+<script src="config.js?v=2612171034"></script>
+<script src="vendor/jsQR.js?v=2612171034"></script>
+<script src="common.js?v=2612171034"></script>
+<script src="kiosk.js?v=2612171034"></script>
 </body>
 </html>
