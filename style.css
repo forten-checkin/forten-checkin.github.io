@@ -260,7 +260,7 @@ table.grid .badge { display: inline-block; padding: 3px 0 3px 15px; }
 .m-days-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: -6px 0 4px; font-size: 13px; color: var(--sub); }
 .m-day { border-top: 1px solid var(--line); }
 .m-day:first-of-type { border-top: 0; }
-.m-day > summary { list-style: none; display: grid; grid-template-columns: 86px auto 1fr 14px; align-items: center; gap: 4px 14px; padding: 13px 4px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.m-day > summary { list-style: none; display: grid; grid-template-columns: minmax(86px, max-content) auto 1fr 14px; align-items: center; gap: 4px 14px; padding: 13px 4px; cursor: pointer; font-variant-numeric: tabular-nums; }
 .m-day > summary::-webkit-details-marker { display: none; }
 .m-day > summary::after { content: "›"; color: var(--sub); font-size: 20px; line-height: 1; transition: transform .15s; justify-self: end; }
 .m-day[open] > summary::after { transform: rotate(90deg); }
