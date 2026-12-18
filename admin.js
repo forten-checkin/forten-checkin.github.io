@@ -668,7 +668,7 @@
       const d = r.days[i];
       const cls = [off(d) ? 'off' : '', wk(d, i) ? 'wk' : '', c.auto ? 'auto' : '', c.miss ? 'miss' : '', c.leave ? 'leave' : '', d.future ? 'future' : ''].filter(Boolean).join(' ');
       const tip = c.miss ? '기록 없음 — 눌러서 그날 일별 현황에서 입력' : c.auto ? '체크하지 않아 예정 시각으로 자동 기록' : '';
-      return '<td class="' + cls + '" data-date="' + d.date + '"' + (tip ? ' title="' + tip + '"' : '') + '>' + c.lines.map(esc).join('<br>') + '</td>';
+      return '<td class="' + cls + '" data-date="' + d.date + '"' + (tip ? ' title="' + tip + '"' : '') + '>' + c.lines.map((t, j) => j === 2 ? '<small>' + esc(t) + '</small>' : esc(t)).join('<br>') + '</td>'; // 셋째 줄(반차·시차·출장)은 칸 폭에 맞게 작게
     };
     const blocks = people.map(p => '<div class="rep-person"><div class="rep-who">사용자번호 ' + (p.no === 999 ? '-' : p.no) + ' · <b>' + esc(p.name) + '</b> · ' + esc(r.dept) + '</div>'
       + '<div class="table-scroll"><table class="rep-grid"><thead><tr>' + dayHead + '</tr></thead><tbody><tr>' + p.cells.map(cellHtml).join('') + '</tr></tbody></table></div></div>').join('');
