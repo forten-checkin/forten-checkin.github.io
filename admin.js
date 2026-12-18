@@ -646,7 +646,8 @@
         + '<button class="btn sm ghost" id="rep-unlock">확정 해제</button>';
     } else {
       head += '<span><b>확정 전</b> · 빈칸(고칠 것) <b class="' + (r.needFix ? 'bad' : '') + '">' + r.needFix + '</b>건 · 자동 기록(' + esc(r.mark) + ') ' + r.auto + '건</span>'
-        + (r.canConfirm ? '<button class="btn sm" id="rep-confirm">확정하고 보고서 파일 만들기</button>' : '<span class="muted">달이 끝난 뒤 확정할 수 있습니다</span>');
+        + (r.canConfirm ? '<button class="btn sm" id="rep-confirm">확정하고 보고서 파일 만들기</button>' : '<span class="muted">달이 끝난 뒤 확정할 수 있습니다</span>')
+        + '<span id="rep-preview-wrap"><button class="btn sm ghost" id="rep-preview" title="확정하지 않고 지금 기록으로 같은 양식의 구글 시트 파일을 만듭니다">미리보기 파일 만들기</button></span>';
     }
     head += '</div>';
     const rv = r.review || {};
@@ -677,6 +678,15 @@
     const cf = $('rep-confirm'); if (cf) cf.onclick = () => confirmReport(false);
     const gf = $('rep-go-fixes'); if (gf) gf.onclick = () => { $('m-view').value = 'fixes'; renderMonth(); };
     const ul = $('rep-unlock'); if (ul) ul.onclick = unlockReport;
+    const pv = $('rep-preview');
+    if (pv) pv.onclick = async () => {
+      pv.disabled = true; pv.textContent = '만드는 중…';
+      try {
+        const res = await call('admin.reportPreview', { ym: $('m-ym').value });
+        $('rep-preview-wrap').innerHTML = '<a class="btn sm ghost" href="' + esc(res.url) + '" target="_blank" rel="noopener">미리보기 파일 열기 ↗</a>';
+        toast('미리보기 파일을 만들었습니다. 확정본이 아니며 잠기지 않습니다.', 'ok');
+      } catch (e) { toast(e.message, 'err'); pv.disabled = false; pv.textContent = '미리보기 파일 만들기'; }
+    };
   }
   /* ───── 정정 요청(직원 요청 승인·반려, 관리자 수정 기록)·직원 확인 현황 ───── */
   let fixesData = null;
