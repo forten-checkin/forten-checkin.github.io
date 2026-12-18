@@ -254,6 +254,44 @@ table.grid .badge { display: inline-block; padding: 3px 0 3px 15px; }
 .day-locked #d-board button[data-act]:not(.tag), .day-locked #d-add, .day-locked #d-add-out, .day-locked #d-shift { display: none; }
 .day-locked #d-board button.tag.shift { pointer-events: none; }
 .table-scroll { overflow-x: auto; }
+/* 월별 기록: 날짜별로 접기(전체 직원) / 한 사람 날짜 목록 */
+.m-days-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: -6px 0 4px; font-size: 13px; color: var(--sub); }
+.m-day { border-top: 1px solid var(--line); }
+.m-day:first-of-type { border-top: 0; }
+.m-day > summary { list-style: none; display: grid; grid-template-columns: 86px auto 1fr 14px; align-items: center; gap: 4px 14px; padding: 13px 4px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.m-day > summary::-webkit-details-marker { display: none; }
+.m-day > summary::after { content: "›"; color: var(--sub); font-size: 20px; line-height: 1; transition: transform .15s; justify-self: end; }
+.m-day[open] > summary::after { transform: rotate(90deg); }
+.m-day > summary:hover { background: #faf9f6; }
+.m-date { font-weight: 700; font-size: 16px; white-space: nowrap; }
+.m-date i { font-style: normal; font-size: 12px; font-weight: 700; color: #fff; background: var(--primary); padding: 1px 6px; border-radius: 4px; margin-left: 4px; vertical-align: 1px; }
+.m-cnt { font-size: 14px; color: var(--sub); white-space: nowrap; }
+.m-cnt b { color: var(--ink); font-weight: 700; }
+.m-flags { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.m-flags .flag { font-size: 12px; font-weight: 700; padding: 2px 7px; border-radius: 4px; background: var(--missing-bg); color: var(--missing); white-space: nowrap; }
+.m-flags .m-ok { font-size: 13px; color: var(--sub); }
+.m-day[open] { padding-bottom: 14px; }
+.m-day > .btn { margin: 8px 0 0 4px; }
+.m-rows { list-style: none; margin: 0; padding: 0; }
+.m-day .m-rows { background: var(--soft); border-radius: 8px; padding: 2px 12px; }
+.m-rows li { display: grid; grid-template-columns: minmax(56px, auto) 1fr 80px; align-items: baseline; gap: 2px 14px; padding: 10px 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.m-rows li:first-child { border-top: 0; }
+.m-who { font-weight: 600; white-space: nowrap; }
+.m-io { font-weight: 700; white-space: nowrap; }
+.m-sub { grid-column: 1 / -1; font-size: 13px; color: var(--sub); }
+.m-sub em { font-style: normal; font-weight: 700; color: var(--missing); }
+@media (min-width: 720px) {
+  .m-rows li { grid-template-columns: 110px 190px 96px 1fr; }
+  .m-sub { grid-column: auto; grid-row: 1; grid-column-start: 4; }
+}
+@media (max-width: 600px) {
+  .m-day > summary { grid-template-columns: auto 1fr 14px; }
+  .m-day > summary .m-flags { grid-column: 1 / 3; grid-row: 2; justify-content: flex-start; }
+  .m-day > summary .m-flags:has(.m-ok) { display: none; }
+  .m-day > .btn { width: calc(100% - 8px); }
+  .m-rows li { grid-template-columns: minmax(44px, auto) 1fr auto; gap: 2px 10px; }
+  .m-io { font-size: 15px; }
+}
 .grid .nowrap { white-space: nowrap; }
 .issue-sum { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 4px 4px 12px; font-size: 14px; color: var(--sub); }
 .issue-sum b { color: var(--ink); font-size: 16px; }

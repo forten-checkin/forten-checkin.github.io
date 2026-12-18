@@ -510,7 +510,7 @@
 
   /* ───── 월별 기록 ───── */
   /* 로그인 뒤 이번 달 월별 기록을 미리 받아 둠(서버 왕복 2초): 3분 안에 월별 탭을 열면 그대로 씀. 한 번 쓰면 버림(다음부터는 새로) */
-  let monthPre = null;
+  let monthPre = null, openYm = '';
   function prefetchMonth(ym) {
     setTimeout(() => { monthPre = { ym: ym, at: Date.now(), p: call('admin.month', { ym: ym }) }; monthPre.p.catch(() => {}); }, 1000);
   }
@@ -533,6 +533,7 @@
       sel.innerHTML = '<option value="">전체 직원</option>' + people.map(x => '<option value="' + esc(x.empId) + '">' + esc(x.name) + '</option>').join('');
       sel.value = people.some(x => x.empId === keep) ? keep : '';
       report = null; // 달을 바꾸면 보고서도 다시
+      if (ym !== openYm) { openDays.clear(); openYm = ym; }
       renderMonth();
     } catch (e) {
       $('m-sum').hidden = true;
@@ -570,10 +571,57 @@
     $('m-sum').hidden = !monthRows.length;
     $('m-sum').innerHTML = [['done', '출근(QR)'], ['manual', '수동']].concat(n('trip') ? [['trip', '출장·교육']] : [], [['leave', '휴가'], ['missing', '미체크']]).map(([k, t]) => '<span class="' + (n(k) ? 'c-' + k : 'c-zero') + '">' + t + ' <b>' + n(k) + '</b></span>').join('');
     if (!rows.length) { el.innerHTML = '<div class="empty">기록이 없습니다.</div>'; return; }
-    el.innerHTML = '<table class="grid"><thead><tr><th>날짜</th><th>이름</th><th>출근</th><th>퇴근</th><th>인정 출근</th><th>퇴근 예정</th><th>구분</th><th>메모</th></tr></thead><tbody>'
-      + rows.map(x => '<tr>' + dayShort(x.date) + '<td class="nowrap">' + esc(x.name) + '</td><td><b>' + esc(x.inAt || '') + '</b></td><td><b>' + esc(outOf(x)) + '</b></td><td>' + esc(x.slot) + '</td><td>' + esc(x.off) + '</td><td><span class="badge ' + (KIND_CLS[kindOf(x)] || 'pending') + '">' + esc(kindOf(x)) + '</span></td><td>' + esc(x.memo) + '</td></tr>').join('')
-      + '</tbody></table>';
+    // 한 사람을 골랐으면 그 사람의 날짜 목록(약 20줄), 전체 직원이면 날짜별로 접어 둠(누르면 그날 명단)
+    if ($('m-emp').value) { el.innerHTML = '<ul class="m-rows">' + rows.map(x => monthRow(x, dayLabel(x.date))).join('') + '</ul>'; return; }
+    const byDate = {};
+    rows.forEach(x => { (byDate[x.date] || (byDate[x.date] = [])).push(x); });
+    const bad = {};
+    monthIssues.filter(x => ISSUE_BAD[x.kind]).forEach(x => { const b = bad[x.date] || (bad[x.date] = {}); b[x.kind] = (b[x.kind] || 0) + 1; });
+    const today = (overview && overview.today) || todayStr();
+    el.innerHTML = '<div class="m-days-head"><span>날짜를 누르면 그날 기록이 펼쳐집니다</span><button class="linkbtn" id="m-openall">' + (Object.keys(byDate).every(d => openDays.has(d)) ? '모두 접기' : '모두 펼치기') + '</button></div>'
+      + Object.keys(byDate).sort().map(d => {
+        const list = byDate[d], c = k => list.filter(x => KIND_CLS[kindOf(x)] === k).length;
+        const inN = c('done') + c('manual') + c('trip'), b = bad[d] || {};
+        const flags = ISSUE_KINDS.filter(k => b[k]).map(k => '<span class="flag bad">' + esc(k) + ' ' + b[k] + '</span>').join('');
+        return '<details class="m-day' + (flags ? ' has-bad' : '') + '" data-date="' + esc(d) + '"' + (openDays.has(d) ? ' open' : '') + '><summary>'
+          + '<span class="m-date">' + esc(dayLabel(d)) + (d === today ? ' <i>오늘</i>' : '') + '</span>'
+          + '<span class="m-cnt">출근 <b>' + inN + '</b>' + (c('leave') ? ' · 휴가 <b>' + c('leave') + '</b>' : '') + '</span>'
+          + '<span class="m-flags">' + (flags || '<span class="m-ok">이상 없음</span>') + '</span></summary>'
+          + '<ul class="m-rows">' + list.map(x => monthRow(x, x.name)).join('') + '</ul>'
+          + '<button class="btn sm ghost" data-edit-day="' + esc(d) + '">이 날 일별 현황에서 고치기</button></details>';
+      }).join('');
   }
+  /** 날짜별·사람별 한 줄: 이름(또는 날짜) · 출근 → 퇴근 · 구분, 아래 줄에 인정 시각·메모 */
+  const openDays = new Set();
+  const dayLabel = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10)) + ' (' + '일월화수목금토'.charAt(new Date(d + 'T12:00:00Z').getUTCDay()) + ')';
+  function monthRow(x, head) {
+    const k = kindOf(x), miss = !x.outAt && !x.outAuto && x.inAt && x.date < todayStr();
+    // 퇴근: 찍은 시각, 현장퇴근·15시 근무 자동, 안 찍은 지난 날은 퇴근 예정(아래 줄에 '퇴근 미체크')
+    const out = x.outAt ? x.outAt + (x.outKind === '수동' ? '(수동)' : '') : x.outAuto ? x.outAuto + (x.tripOut ? '(' + x.trip + ')' : '(자동)') : miss ? (x.off || '?') + '(자동)' : '';
+    const io = x.inAt || x.outAt || x.outAuto ? (x.inAt || '-') + ' → ' + (out || '-') : '';
+    const sub = [x.slot ? '인정 ' + x.slot + ' → ' + (x.off || '-') : '', x.memo].filter(Boolean).map(esc).join(' · ');
+    return '<li><span class="m-who">' + esc(head) + '</span><span class="m-io">' + esc(io) + '</span><span class="badge ' + (KIND_CLS[k] || 'pending') + '">' + esc(k) + '</span>'
+      + (sub || miss ? '<span class="m-sub">' + (miss ? '<em>퇴근 미체크</em>' + (sub ? ' · ' : '') : '') + sub + '</span>' : '') + '</li>';
+  }
+  $('m-table').addEventListener('toggle', e => {
+    const d = e.target.closest && e.target.closest('details.m-day');
+    if (!d) return;
+    if (d.open) openDays.add(d.dataset.date); else openDays.delete(d.dataset.date);
+    const all = $('m-table').querySelectorAll('details.m-day'), b = $('m-openall');
+    if (b) b.textContent = [...all].every(x => x.open) ? '모두 접기' : '모두 펼치기';
+  }, true);
+  $('m-table').addEventListener('click', e => {
+    if (e.target.id === 'm-openall') {
+      const all = [...$('m-table').querySelectorAll('details.m-day')], open = !all.every(x => x.open);
+      all.forEach(x => { x.open = open; });
+      return;
+    }
+    const b = e.target.closest('[data-edit-day]');
+    if (!b) return;
+    $('d-date').value = b.dataset.editDay;
+    document.querySelector('.tabs button[data-tab="day"]').click();
+    loadDay();
+  });
   $('m-load').onclick = loadMonth;
   $('m-ym').onchange = loadMonth;
   $('m-emp').onchange = renderMonth;
