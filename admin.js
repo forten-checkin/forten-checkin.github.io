@@ -643,6 +643,7 @@
     let head = '<div class="rep-status' + (st.locked ? ' locked' : '') + '">';
     if (st.locked) {
       head += '<span><b>확정됨</b> ' + esc(st.at) + '</span><a class="btn sm" href="' + esc(st.url) + '" target="_blank" rel="noopener">' + esc(st.fileName) + ' 열기</a>'
+        + (st.pdf ? '<a class="btn sm ghost" href="' + esc(st.pdf) + '" target="_blank" rel="noopener" title="A4 세로·한 쪽에 맞춘 제출용 PDF">PDF 내려받기</a>' : '')
         + '<button class="btn sm ghost" id="rep-unlock">확정 해제</button>';
     } else {
       head += '<span><b>확정 전</b> · 빈칸(고칠 것) <b class="' + (r.needFix ? 'bad' : '') + '">' + r.needFix + '</b>건 · 자동 기록(' + esc(r.mark) + ') ' + r.auto + '건</span>'
@@ -654,7 +655,7 @@
     head += '<div class="rep-review">직원 확인 <b>' + (rv.confirmed || 0) + '/' + r.people.length + '</b>명' + ((rv.unconfirmed || []).length ? ' · 미확인: ' + rv.unconfirmed.map(esc).join(', ') : '')
       + ' · 처리 안 한 정정 요청 <b class="' + (rv.pending ? 'bad' : '') + '">' + (rv.pending || 0) + '</b>건' + (rv.pending ? ' <button class="linkbtn" id="rep-go-fixes">정정 요청 보기</button>' : '')
       + (rv.deadline ? ' · 확인 마감 ' + esc(rv.deadline.slice(5).replace('-', '/')) : '')
-      + (st.original ? ' · <a href="' + esc(st.original.url) + '" target="_blank" rel="noopener">원본 파일</a>' : '') + '</div>';
+      + (st.original ? ' · <a href="' + esc(st.original.url) + '" target="_blank" rel="noopener">원본 파일</a>' + (st.original.pdf ? ' (<a href="' + esc(st.original.pdf) + '" target="_blank" rel="noopener">PDF</a>)' : '') : '') + '</div>';
     if (r.changed) head += '<div class="notice warn">확정한 뒤 기록이나 휴가가 바뀌어 확정본과 지금 미리보기가 다릅니다. 고쳐야 하면 확정 해제 후 다시 확정해 주세요.</div>';
     if ((st.history || []).length) {
       head += '<details class="rep-history"><summary>확정 이력 ' + st.history.length + '건</summary><ul>' + st.history.map(h => '<li>' + esc(h.at) + ' ' + esc(h.state)
@@ -683,7 +684,8 @@
       pv.disabled = true; pv.textContent = '만드는 중…';
       try {
         const res = await call('admin.reportPreview', { ym: $('m-ym').value });
-        $('rep-preview-wrap').innerHTML = '<a class="btn sm ghost" href="' + esc(res.url) + '" target="_blank" rel="noopener">미리보기 파일 열기 ↗</a>';
+        $('rep-preview-wrap').innerHTML = '<a class="btn sm ghost" href="' + esc(res.url) + '" target="_blank" rel="noopener">미리보기 파일 열기 ↗</a>'
+          + (res.pdf ? ' <a class="btn sm ghost" href="' + esc(res.pdf) + '" target="_blank" rel="noopener">PDF로 보기</a>' : '');
         toast('미리보기 파일을 만들었습니다. 확정본이 아니며 잠기지 않습니다.', 'ok');
       } catch (e) { toast(e.message, 'err'); pv.disabled = false; pv.textContent = '미리보기 파일 만들기'; }
     };
