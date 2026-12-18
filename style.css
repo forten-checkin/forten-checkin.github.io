@@ -130,13 +130,13 @@ body > .notice { margin: 0; border-radius: 0; text-align: center; }
 .who .flag.bad { background: var(--missing-bg); color: var(--missing); }
 .who .note.io i { font-style: normal; }
 .who .note.io > span:not(.memo) { white-space: nowrap; }
-/* 관리자 명단(휴대폰): 이름 줄에만 시각·상태를 두고, 그 아래 근무·휴가·출장·출퇴근 글은 줄 전체 폭을 씀 */
+/* 명단(휴대폰): 이름 줄에만 시각·상태를 두고, 그 아래 근무·휴가·출장·출퇴근 글은 줄 전체 폭을 씀(관리자·현황판·내 화면) */
 @media (max-width: 600px) {
-  .board-list .row:has(.row-actions) > :is(.who, .times, .badge) { grid-row: 1; }
-  .board-list .row:has(.row-actions) > .who { grid-column: 1 / -1; }
-  .board-list .row:has(.row-actions) > .times { grid-column: 2; }
-  .board-list .row:has(.row-actions) > .badge { grid-column: 3; }
-  .board-list .row:has(.row-actions) .who .name { flex-basis: 100%; }
+  .board-list .row > :is(.who, .times, .badge) { grid-row: 1; }
+  .board-list .row > .who { grid-column: 1 / -1; }
+  .board-list .row > .times { grid-column: 2; }
+  .board-list .row > .badge { grid-column: 3; }
+  .board-list .row:has(.row-actions) .who .name { flex-basis: 100%; } /* 관리자: 수동·근무 표시는 이름 아래로. 공개 화면은 '나'·'퇴근'을 이름 옆에 */
 }
 /* 개인 앱: 내 출퇴근 기록 */
 .my-month .mm-head { display: flex; justify-content: space-between; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 14px; }
@@ -206,7 +206,7 @@ body > .notice { margin: 0; border-radius: 0; text-align: center; }
 .row-actions .btn:hover { background: #f7f6f3; }
 /* 기록 삭제는 시간 조정과 떨어뜨리고 눈에 덜 띄게(휴대폰에서 잘못 누르지 않게) */
 .row-actions .btn.del, .row-actions .btn.del:hover { background: transparent; box-shadow: none; color: var(--danger-ink); margin-left: auto; font-weight: 600; }
-.row-actions .btn.del:hover { text-decoration: underline; }
+.row-actions .btn.del:hover { color: #8f2f2f; }
 @media (min-width: 720px) {
   .board-list .row:has(.row-actions) { grid-template-columns: minmax(0, 1fr) auto 62px 262px; }
   .board-list .row-actions { grid-column: auto; margin: 0; justify-content: flex-end; }
