@@ -19,7 +19,7 @@
       let j;
       try { j = await res.json(); } catch (e) { const n = new Error('서버 응답을 읽지 못했습니다. 잠시 후 다시 시도해 주세요.'); n.network = true; throw n; }
       if (j.serverNow) Clock.sync(j.serverNow, sentAt);
-      if (!j.ok) throw new Error(j.error || '요청을 처리하지 못했습니다.');
+      if (!j.ok) { const n = new Error(j.error || '요청을 처리하지 못했습니다.'); if (j.retry) n.retry = true; throw n; } // retry: 서버가 잠깐 바쁨 → 공기계는 저장해 두었다가 다시 보냄
       return j;
     } catch (e) {
       // network: 통신 문제(서버가 판정한 오류가 아님) → 공기계는 저장해 두었다가 다시 보냄
@@ -134,18 +134,25 @@
     const late = p => p.status === 'pending' && (p.inState || day.windowState) === 'after';
     const nLate = day.people.filter(late).length;
     h += '<div class="board-sum"><span class="c-done">출근 <b>' + cnt.done + '</b></span><span class="' + (nLate ? 'c-missing">' : 'c-pending">') + (nLate && nLate === cnt.pending ? '미체크' : '대기') + ' <b>' + cnt.pending + '</b></span><span class="c-leave">휴가 <b>' + cnt.leave + '</b></span></div>';
+    // 관리자: 확인할 것이 있는 사람을 위로(그 안에서는 원래 순서). 확인해야 끝나는 사람은 버튼도 펼쳐 둠
+    const todo = p => late(p) || (p.inAt && !p.slot) || p.inMissing || p.tripWait;
+    const odd = p => todo(p) || p.lateMin > 0 || p.earlyMin > 0 || p.outMissing;
+    const sorted = l => opts.admin ? l.filter(odd).concat(l.filter(p => !odd(p))) : l;
+    const nOdd = opts.admin ? day.people.filter(odd).length : 0;
+    if (nOdd) h += '<p class="board-odd">확인할 사람 <b>' + nOdd + '명</b>을 위에 모았습니다</p>';
     // 전체 근무일(주간·15시가 같이 있는 날)은 두 묶음으로
     const both = day.people.some(p => p.shift === 'night') && day.people.some(p => p.shift !== 'night');
     const groups = both ? [['주간', day.people.filter(p => p.shift !== 'night')], ['15시 근무', day.people.filter(p => p.shift === 'night')]] : [['', day.people]];
     groups.forEach(([title, list]) => {
     if (title) h += '<div class="board-group">' + title + ' <small>' + list.length + '명</small></div>';
-    h += '<ul class="board-list">';
-    list.forEach(p => {
+    h += '<ul class="board-list' + (opts.admin ? ' adm' : '') + '">';
+    sorted(list).forEach(p => {
       let st = p.status;
       if (late(p)) st = 'missing';
       const s = STATUS[st];
       const mine = opts.me && p.empId === opts.me;
-      h += '<li class="row ' + s.cls + (mine ? ' me' : '') + '">';
+      const acts = opts.admin && (!p.fullDay || p.recordId), open = acts && (opts.open ? opts.open(p) : todo(p)); // 휴대폰에서는 이름을 누르면 버튼이 펼쳐짐(PC는 늘 보임)
+      h += '<li class="row ' + s.cls + (mine ? ' me' : '') + (acts ? ' can' : '') + (open ? ' open' : '') + '">';
       h += '<div class="who"><span class="name">' + esc(p.name) + '</span>' + (mine ? '<span class="tag me">나</span>' : '');
       if (p.leave) h += '<span class="note">' + esc(p.leave) + '</span>';
       if (p.leavePending) h += '<span class="note pend">' + esc(p.leavePending) + '</span>';
@@ -162,7 +169,8 @@
       const fromLeave = p.slotFrom === 'leave';
       h += '<div class="times' + (fromLeave ? ' from-leave' : '') + '"' + (fromLeave ? ' title="휴가 신청 때 고른 출근 시각 기준"' : '') + '>' + (p.slot ? '<b>' + esc(p.slot) + '</b><span class="arrow">→</span><b>' + esc(p.off) + '</b>' : '') + '</div>';
       h += '<span class="badge ' + s.cls + '">' + s.text + '</span>';
-      if (opts.admin) {
+      if (acts) {
+        h += '<button type="button" class="row-more" data-more="' + esc(p.empId) + '" aria-expanded="' + !!open + '" aria-label="' + esc(p.name) + ' 고치기 버튼"></button>';
         h += '<div class="row-actions">';
         const who = ' data-emp="' + esc(p.empId) + '" data-name="' + esc(p.name) + '"';
         if (p.recordId && p.inAt) h += '<button class="btn sm" data-act="adjust" data-rec="' + esc(p.recordId) + '"' + who + ' data-slot="' + esc(p.slot) + '" data-off="' + esc(p.off) + '">시간 조정</button>';
@@ -202,12 +210,47 @@
 
   function toast(msg, type) {
     let el = document.getElementById('toast');
-    if (!el) { el = document.createElement('div'); el.id = 'toast'; document.body.appendChild(el); }
+    if (!el) { el = document.createElement('div'); el.id = 'toast'; if (el.setAttribute) el.setAttribute('role', 'status'); document.body.appendChild(el); }
     el.className = 'toast show ' + (type || '');
     el.textContent = msg;
     clearTimeout(el._t);
     el._t = setTimeout(() => { el.className = 'toast'; }, 3500);
   }
+
+  /* ───── 입력 창(.modal) 공통 ─────
+   * hidden을 켜고 끄는 것만 보고: 열리면 창으로 초점을 옮기고 닫히면 누르던 곳으로 돌려줌. Esc = 취소 버튼([data-close]), Tab은 창 안에서만 */
+  function dialogs() {
+    if (typeof MutationObserver === 'undefined' || !document.querySelectorAll) return;
+    let last = null;
+    const shown = () => [...document.querySelectorAll('.modal:not([hidden])')].pop();
+    document.querySelectorAll('.modal').forEach(m => {
+      const card = m.querySelector('.card'), title = m.querySelector('h2');
+      card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true'); card.tabIndex = -1;
+      if (title && title.id) card.setAttribute('aria-labelledby', title.id);
+      let was = !m.hidden;
+      new MutationObserver(() => {
+        const on = !m.hidden;
+        if (on === was) return;
+        was = on;
+        if (on) { last = document.activeElement; card.scrollTop = 0; if (!m.contains(document.activeElement)) card.focus({ preventScroll: true }); }
+        else if (last && last.isConnected && !shown()) { last.focus({ preventScroll: true }); last = null; }
+      }).observe(m, { attributes: true, attributeFilter: ['hidden'] });
+    });
+    document.addEventListener('keydown', e => {
+      const m = shown();
+      if (!m) return;
+      if (e.key === 'Escape') { const c = m.querySelector('[data-close]'); if (c) { e.preventDefault(); c.click(); } return; }
+      if (e.key !== 'Tab') return;
+      const f = [...m.querySelectorAll('button, input, select, a[href]')].filter(x => !x.disabled && x.offsetParent);
+      if (!f.length) return;
+      const a = document.activeElement, first = f[0], end = f[f.length - 1];
+      if (e.shiftKey && (a === first || !f.includes(a))) { e.preventDefault(); end.focus(); }
+      else if (!e.shiftKey && (a === end || !m.contains(a))) { e.preventDefault(); first.focus(); }
+    });
+  }
+  dialogs();
+  /** 고르는 버튼 묶음: 고른 버튼에 색(on)과 화면 낭독기용 표시(aria-pressed)를 같이 */
+  function pick(box, test) { box.querySelectorAll('button').forEach(b => { const on = !!test(b); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
 
   function configBanner() {
     if (configured) return;
@@ -231,5 +274,5 @@
     if (n) n.hidden = i.value !== '00:00';
   });
 
-  window.Poten = { api, apiSigned, keyStore, Clock, pad, esc, toMin, dateKo, boardHtml, qrSvg, toast, configured, configBanner, CFG };
+  window.Poten = { api, apiSigned, keyStore, Clock, pad, esc, toMin, dateKo, boardHtml, qrSvg, toast, pick, configured, configBanner, CFG };
 })();

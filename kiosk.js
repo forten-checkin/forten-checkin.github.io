@@ -133,7 +133,7 @@
             ? await kapi('scan.confirm', { token: it.token, choice: it.choice }, 30000)
             : await kapi('scan', scanBody(it.frames, it.unsynced), 30000);
         } catch (e) {
-          if (e.network) break; // 아직 끊김 → 나중에
+          if (e.network || e.retry) break; // 아직 끊김·서버가 잠깐 바쁨 → 버리지 않고 나중에
           queue.shift(); saveQueue();
           // 앞서 보낸 요청이 실제로는 서버에 도착했던 경우: 이미 기록됨
           if (/이미 사용한 QR|이미 처리했습니다/.test(e.message)) continue;
@@ -268,7 +268,7 @@
     else if (!day.scanDay) msg = esc(day.reason || '오늘은 탄력근무 출근 체크가 없습니다.') + '<br>체크일이 되면 자동으로 켜집니다.';
     else if (day.outAllDone) msg = '오늘 출퇴근 체크가 모두 끝났습니다.<br>수고하셨습니다.';
     else if (st === 'before') msg = (day.night && !day.morning ? '오늘은 15시 근무일입니다.<br>' : '') + esc(day.kioskFrom || day.scanStart) + '에 출퇴근 체크가 시작됩니다.';
-    else if (st === 'after') msg = '오늘 출퇴근 체크 시간이 끝났습니다.<br>빠진 기록은 관리자에게 알려 주세요.';
+    else if (st === 'after') msg = '오늘 출퇴근 체크 시간이 끝났습니다.<br>빠진 기록은 출근 앱에서 정정 요청해 주세요.';
     if (lastError && day) msg += '<br><small>' + esc(lastError) + '</small>';
     $('sb-msg').innerHTML = msg;
   }
@@ -468,11 +468,11 @@
       cool[dev] = mono() + 15000;
       handleScanResult(r, dev);
     } catch (e) {
-      if (e.network) {
-        // 통신 끊김: 읽은 QR을 저장해 두었다가 자동으로 다시 보냄(서버는 읽은 시각으로 기록)
+      if (e.network || e.retry) {
+        // 통신 끊김·서버가 잠깐 바쁨: 읽은 QR을 저장해 두었다가 자동으로 다시 보냄(서버는 읽은 시각으로 기록)
         cool[dev] = mono() + 15000;
         enqueue({ type: 'scan', frames: frames, at: at, unsynced: unsynced });
-        showResult('info', '<div class="big">저장했습니다</div><div class="msg">통신이 잠시 끊겨 바로 확인하지 못했습니다.<br>찍은 시각으로 저장해 두었다가 연결되면 자동으로 보냅니다.<br>그대로 가셔도 됩니다.</div>', 4500);
+        showResult('info', '<div class="big">저장했습니다</div><div class="msg">지금은 서버와 연결이 원활하지 않습니다.<br>찍은 시각으로 저장해 두었다가 연결되면 자동으로 보냅니다.<br>그대로 가셔도 됩니다.</div>', 4500);
         beep(true);
         return;
       }
@@ -498,7 +498,7 @@
       if (day && day.allDone) kapi('kiosk.dispatch', {}, 60000).catch(() => {});
     } else if (r.action === 'out' || r.action === 'outChange') {
       const msg = r.action === 'outChange' ? '퇴근 시각을 ' + esc(r.outAt) + '로 바꿨습니다'
-        : r.inMissing ? '오늘 출근 기록이 없습니다.<br>관리자에게 출근 시각을 알려 주세요.'
+        : r.inMissing ? '오늘 출근 기록이 없습니다.<br>출근 앱에서 정정 요청해 주세요.'
         : r.earlyMin > 0 ? '퇴근 예정 ' + esc(r.outPlan) + '보다 ' + r.earlyMin + '분 일찍 퇴근' : '수고하셨습니다';
       showResult('out', nm + '<div class="sub">퇴근 ' + esc(r.outAt) + '</div><div class="msg">' + msg + '</div>', 3500);
       beep(true);
@@ -524,9 +524,9 @@
       showResult('wait', '<div class="big">기록 중…</div>', 0);
       try { handleScanResult(await kapi('scan.confirm', { token: r.token, choice: choice }, 30000), dev); }
       catch (e) {
-        if (e.network) {
+        if (e.network || e.retry) {
           enqueue({ type: 'confirm', token: r.token, choice: choice, at: Clock.now() });
-          showResult('info', '<div class="big">저장했습니다</div><div class="msg">통신이 잠시 끊겼습니다. 연결되면 자동으로 보냅니다.</div>', 4000);
+          showResult('info', '<div class="big">저장했습니다</div><div class="msg">잠시 뒤 자동으로 보냅니다. 그대로 가셔도 됩니다.</div>', 4000);
           beep(true);
           return;
         }
@@ -565,9 +565,9 @@
         showResult('wait', '<div class="big">기록 중…</div>', 0);
         try { handleScanResult(await kapi('scan.confirm', { token: r.token, choice: 'out' }, 30000), dev); }
         catch (e) {
-          if (e.network) {
+          if (e.network || e.retry) {
             enqueue({ type: 'confirm', token: r.token, choice: 'out', at: Clock.now() });
-            showResult('info', '<div class="big">저장했습니다</div><div class="msg">통신이 잠시 끊겼습니다. 연결되면 자동으로 보냅니다.</div>', 4000);
+            showResult('info', '<div class="big">저장했습니다</div><div class="msg">잠시 뒤 자동으로 보냅니다. 그대로 가셔도 됩니다.</div>', 4000);
             beep(true);
             return;
           }

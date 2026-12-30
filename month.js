@@ -5,7 +5,7 @@
  * opt.store(선택) → 받은 월 기록을 보관할 저장소(localStorage 등), opt.who() → 누구의 기록인지(다른 사람 것은 보여 주지 않음)
  *   보관해 둔 기록이 있으면 먼저 보여 주고 뒤에서 새로 받음(서버 왕복 2초를 기다리지 않게) */
 (function () {
-  const { apiSigned, esc, toast, pad } = window.Poten;
+  const { apiSigned, esc, toast, pad, pick } = window.Poten;
   const $ = id => document.getElementById(id);
   function dateKo(d) { return d ? Number(d.slice(5, 7)) + '월 ' + Number(d.slice(8, 10)) + '일(' + '일월화수목금토'.charAt(new Date(d + 'T12:00:00+09:00').getUTCDay()) + ')' : ''; }
 
@@ -66,6 +66,13 @@
       }
     }
     const FIX_TAG = { '대기': '<span class="flag wait">정정 요청 중</span>', '승인': '<span class="flag ok">정정 승인</span>', '반려': '<span class="flag bad">정정 반려</span>', '관리자 수정': '<span class="flag">관리자 수정</span>' };
+    /** 아직 고치지 않은 미체크 날: [{ date, what }]. 정정 요청을 보낸 날은 빼고, 오늘은 아직 근무 중일 수 있어 뺌 */
+    function missDays(r) {
+      const asked = {};
+      ((r.review || {}).fixes || []).forEach(f => { if (f.state === '대기') asked[f.date] = true; });
+      return (r.days || []).filter(x => !x.holiday && !x.fullDay && x.date < r.today && !asked[x.date]).map(x => ({ date: x.date,
+        what: x.outMissing ? '퇴근' : x.inMissing ? '출근' : x.frontMiss || (!x.inAt && !x.outAt && x.status === 'pending') ? '출근·퇴근' : '' })).filter(x => x.what);
+    }
     function myMonthHtml(r) {
       const days = r.days || [];
       const rv = r.review || {};
@@ -73,7 +80,8 @@
       let top = '';
       if (rv.locked) top = '<div class="mm-review done">' + mon + '월 기록은 확정되었습니다. 고칠 곳은 관리자에게 알려 주세요.</div>';
       else if (rv.canConfirm && rv.confirmedAt) top = '<div class="mm-review done">✓ ' + mon + '월 기록 이상 없음 확인 (' + esc(String(rv.confirmedAt).slice(5, 16)) + ')<small>고칠 곳이 생기면 날짜를 눌러 정정 요청할 수 있습니다.</small></div>';
-      else if (rv.canConfirm) top = '<div class="mm-review"><div><b>' + mon + '월 근무기록을 확인해 주세요</b><small>' + esc(dateKoShort(rv.deadline)) + '까지 · 고칠 날짜를 누르면 정정 요청</small></div><button class="btn sm" id="mm-ok">이상 없음 확인</button></div>';
+      else if (rv.canConfirm) top = '<div class="mm-review"><div><b>' + mon + '월 근무기록을 확인해 주세요</b><small>' + esc(dateKoShort(rv.deadline)) + '까지 · 고칠 날짜를 누르면 정정 요청</small>'
+        + (missDays(r).length ? '<em>미체크 ' + missDays(r).length + '일이 남아 있습니다</em>' : '') + '</div><button class="btn sm" id="mm-ok">이상 없음 확인</button></div>';
       else top = '<p class="muted mm-hint">기록이 다른 날은 날짜를 눌러 정정 요청을 보낼 수 있습니다.</p>';
       if (!days.length) return top + '<div class="empty">이 달 기록이 없습니다.</div>';
       const cnt = { work: 0, late: 0, early: 0, miss: 0, leave: 0 };
@@ -89,6 +97,7 @@
           if (x.earlyMin > 0) { cnt.early++; tags.push('<span class="flag bad">조퇴 ' + x.earlyMin + '분</span>'); }
           if (x.outMissing) { cnt.miss++; tags.push('<span class="flag bad">퇴근 미체크 → ' + esc(x.outPlan) + ' 자동</span>'); }
           if (x.inMissing) { cnt.miss++; tags.push('<span class="flag bad">출근 미체크</span>'); }
+          if (x.frontMiss) { cnt.miss++; tags.push('<span class="flag bad">휴가 뒤 미체크</span>'); }
           if (!x.inAt && !x.outAt && x.status === 'pending' && x.date < r.today) { cnt.miss++; tags.push('<span class="flag bad">미체크</span>'); }
           if (x.kind === '수동' || x.outKind === '수동') tags.push('<span class="flag">관리자 입력</span>');
           if (x.trip) tags.push('<span class="flag">' + esc(x.trip) + '</span>');
@@ -101,7 +110,9 @@
         if (fx && FIX_TAG[fx.state]) tags.push(FIX_TAG[fx.state]);
         const tap = !rv.locked && x.date <= r.today;
         const warn = tags.some(t => /flag (bad|wait)/.test(t)); // 지각·조퇴·미체크·정정 요청 중인 날은 왼쪽 선
-        return '<li class="' + [tap ? 'tap' : '', warn ? 'warn' : ''].filter(Boolean).join(' ') + '"' + (tap ? ' data-date="' + x.date + '"' : '') + '><span class="mm-d">' + d + '</span><span class="mm-t">' + esc(times || '-') + (tap ? '<i>›</i>' : '') + '</span><span class="mm-f">' + tags.join('') + '</span></li>';
+        // 누를 수 있는 날은 진짜 버튼으로(키보드·화면 낭독기에서도 정정 요청을 열 수 있게)
+        const inner = '<span class="mm-d">' + d + '</span><span class="mm-t">' + esc(times || '-') + (tap ? '<i aria-hidden="true">›</i>' : '') + '</span><span class="mm-f">' + tags.join('') + '</span>';
+        return '<li' + (warn ? ' class="warn"' : '') + '>' + (tap ? '<button type="button" class="mm-row" data-date="' + x.date + '" title="정정 요청">' + inner + '</button>' : '<div class="mm-row">' + inner + '</div>') + '</li>';
       }).join('');
       return top + '<div class="mm-sum"><span>출근 <b>' + cnt.work + '</b>일</span><span>지각 <b>' + cnt.late + '</b></span><span>조퇴 <b>' + cnt.early + '</b></span><span>미체크 <b>' + cnt.miss + '</b></span><span>휴가 <b>' + cnt.leave + '</b></span></div>'
         + '<ul class="mm-list">' + rows + '</ul><p class="muted mm-note">실제 찍은 시각입니다. 기록이 다르면 날짜를 눌러 정정 요청해 주세요.</p>';
@@ -113,12 +124,20 @@
     $('fx-reasons').innerHTML = REASONS.map(t => '<button type="button" data-r="' + t + '">' + t + '</button>').join('');
     function setFxReason(t) {
       fxReason = t;
-      $('fx-reasons').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.r === t));
+      pick($('fx-reasons'), b => b.dataset.r === t);
       $('fx-memo').hidden = t !== '기타';
       $('fx-memo').placeholder = t === '기타' ? '사유를 간단히 적어 주세요' : '';
       if (t === '기타') setTimeout(() => $('fx-memo').focus(), 0);
     }
     $('fx-reasons').addEventListener('click', e => { const b = e.target.closest('button[data-r]'); if (b) setFxReason(fxReason === b.dataset.r ? '' : b.dataset.r); });
+    /** 다른 곳(안내의 [정정 요청] 버튼)에서 바로 열기: 그 달 기록을 받은 뒤 그날 정정 요청 창을 엶 */
+    async function openDate(date) {
+      const ym = date.slice(0, 7);
+      if (ym !== mmYm || !mmData || mmData.ym !== ym) await loadMyMonth(ym);
+      if (ym !== mmYm || !mmData || mmData.ym !== ym) return toast('기록을 불러오지 못했습니다. 잠시 뒤 다시 눌러 주세요.', 'err');
+      if ((mmData.review || {}).locked) return toast('확정된 달이라 요청할 수 없습니다. 관리자에게 알려 주세요.', 'err');
+      openFix(date);
+    }
     function openFix(date) {
       const x = (mmData.days || []).find(d => d.date === date) || { date: date };
       fxDay = x;
@@ -169,11 +188,15 @@
     };
     $('mm-body').addEventListener('click', async e => {
       if (e.target.closest('#mm-open')) return loadMyMonth(opt.baseYm());
-      const li = e.target.closest('li.tap[data-date]');
+      const li = e.target.closest('.mm-row[data-date]');
       if (li && mmData) return openFix(li.dataset.date);
       if (e.target.closest('#mm-ok')) {
         const mon = Number(mmYm.slice(5, 7));
-        if (!confirm(mon + '월 근무기록에 이상이 없음을 확인합니다.')) return;
+        const miss = mmData ? missDays(mmData) : [];
+        if (!confirm(miss.length
+          ? mon + '월에 미체크가 ' + miss.length + '일 있습니다.\n' + miss.slice(0, 6).map(x => '· ' + dateKoShort(x.date) + ' ' + x.what).join('\n') + (miss.length > 6 ? '\n· 외 ' + (miss.length - 6) + '일' : '')
+            + '\n\n고칠 곳이 있으면 [취소]한 뒤 날짜를 눌러 정정 요청해 주세요.\n그대로 이상 없음으로 확인할까요?'
+          : mon + '월 근무기록에 이상이 없음을 확인합니다.')) return;
         try {
           const r = await call('me.confirm', { ym: mmYm }, 'ok', mmYm);
           toast(mon + '월 기록 확인을 마쳤습니다.' + (r.pending ? ' (처리 중인 요청 ' + r.pending + '건은 관리자가 처리합니다)' : ''), 'ok');
@@ -189,7 +212,7 @@
     };
     $('mm-prev').onclick = () => loadMyMonth(ymShift(mmYm, -1));
     $('mm-next').onclick = () => loadMyMonth(ymShift(mmYm, 1));
-    return { load: loadMyMonth, prefetch: prefetch, forget: () => { Object.keys(seen).forEach(k => { delete seen[k]; }); mmYm = ''; mmData = null; $('mm-body').innerHTML = ''; try { opt.store && opt.store.removeItem(SKEY); } catch (e) {} }, get ym() { return mmYm; } };
+    return { load: loadMyMonth, prefetch: prefetch, openDate: openDate, forget: () => { Object.keys(seen).forEach(k => { delete seen[k]; }); mmYm = ''; mmData = null; $('mm-body').innerHTML = ''; try { opt.store && opt.store.removeItem(SKEY); } catch (e) {} }, get ym() { return mmYm; } };
   }
 
   MonthUI.dateKo = dateKo;

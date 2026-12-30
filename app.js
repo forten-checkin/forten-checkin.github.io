@@ -222,13 +222,15 @@
     return windowState() === 'open' ? 'qr' : windowState();
   }
 
+  /** 그날 정정 요청 창을 여는 버튼 */
+  const fixBtn = date => '<button type="button" class="btn sm fix-go" data-fix-date="' + esc(date) + '">정정 요청</button>';
   function render() {
     const m = mode();
     const day = info && info.day;
     const me = info && info.me;
     const st = $('state');
     let h = offlineMsg ? '<div class="notice err">' + esc(offlineMsg) + '</div>' : '';
-    if (info && info.notice) h += '<div class="notice warn">' + esc(info.notice) + '</div>';
+    if (info && info.notice) h += '<div class="notice warn">' + esc(info.notice) + (info.noticeDate ? fixBtn(info.noticeDate) : '') + '</div>';
     const mc = info && info.monthCheck;
     if (mc && mc.fixNotice) h += mc.fixNotice.map(t => '<div class="notice ok">' + esc(t) + '</div>').join('');
     if (mc && mc.review && !mc.review.confirmedAt) {
@@ -246,7 +248,7 @@
         + (inDone ? '<div class="state-times sm"><div><small>출근</small><b>' + esc(me.inAt) + '</b></div><div><small>퇴근 예정</small><b>' + esc(me.outPlan || '-') + '</b></div></div>' : '')
         + '<div class="qr-box" id="qr"></div><div class="live" id="live"></div>'
         + '<p class="state-msg">' + esc(day ? (day.kioskTo || day.outEnd || '21:00') : '21:00') + '까지 · 캡처 화면은 인정되지 않습니다</p>'
-        + '<p class="state-tip">잘 안 읽히면 휴대폰 화면 밝기를 올려 주세요</p>';
+        + (inDone && me.outMissing ? '<p class="state-msg late-out">이미 퇴근했으면 실제 시각을 보내 주세요 ' + fixBtn(day.date) + '</p>' : '<p class="state-tip">잘 안 읽히면 휴대폰 화면 밝기를 올려 주세요</p>');
     } else if (m === 'out') {
       h += big('퇴근 완료', '수고하셨습니다') + times('출근', me.inAt, '퇴근', me.outAt)
         + (me.kind === '수동' ? '<p class="state-msg">출근은 관리자가 입력한 기록입니다</p>' : '')
@@ -259,8 +261,8 @@
       h += me && me.shift === 'night' ? big('오늘은 15시 근무입니다', esc(me.qrFrom) + '부터 QR이 나옵니다 · 출근 ' + esc(day.nightStart || '15:00'))
         : big(esc((me && me.qrFrom) || day.scanStart) + '부터 찍을 수 있어요', '시간이 되면 QR이 자동으로 나옵니다');
     } else if (m === 'after') {
-      h += me && me.inAt ? big('체크 시간이 지났습니다', '출근 ' + esc(me.inAt) + ' · 퇴근 기록이 없으면 관리자에게 알려 주세요')
-        : big('체크 시간이 지났습니다', '관리자에게 수동 입력을 요청해 주세요');
+      h += (me && me.inAt ? big('체크 시간이 지났습니다', '출근 ' + esc(me.inAt) + ' · 퇴근 기록이 없습니다. 실제 퇴근 시각을 보내 주세요')
+        : big('체크 시간이 지났습니다', '오늘 출근 기록이 없습니다. 실제 시각을 보내 주세요')) + '<p class="state-msg">' + fixBtn(day.date) + '</p>';
     } else if (m === 'none') {
       h += (day && !day.scanDay ? '<p class="state-date">' + esc(dateKo(day.date, day.weekday)) + '</p>' : '') + big('오늘은 체크하지 않아도 됩니다', esc(info.reason));
     } else {
@@ -327,6 +329,13 @@
   const mmBaseYm = () => { const d = info && info.day && info.day.date; if (d) return d.slice(0, 7); const p = Clock.seoulParts(); return p.y + '-' + pad(p.m); };
   const month = window.MonthUI({ auth: signFor, baseYm: mmBaseYm, ready: () => (hkey ? '' : '출근 키를 불러오지 못했습니다. 앱을 다시 열어 주세요.'), onConfirmed: () => refresh(),
     store: localStorage, who: () => (cred ? cred.deviceId : '') });
+  // 안내의 [정정 요청] → 그날 정정 요청 창
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-fix-date]');
+    if (!b) return;
+    b.disabled = true; b.textContent = '여는 중…';
+    try { await month.openDate(b.dataset.fixDate); } finally { b.disabled = false; b.textContent = '정정 요청'; }
+  });
   // 첫 화면 '근무기록을 확인해 주세요' → 지난달 기록 열기
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-review]');

@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="style.css?v=2612181536">
+<link rel="stylesheet" href="style.css?v=2612310815">
 <title>포텐 출근 · 관리자</title>
 </head>
 <body>
@@ -25,13 +25,14 @@
 
   <section id="v-admin" hidden>
     <div class="tabs">
-      <button data-tab="day" class="on">일별 현황</button>
+      <button data-tab="day" class="on" aria-current="page">일별 현황</button>
       <button data-tab="month">월별 기록<span class="tab-badge" id="fix-badge" hidden></span></button>
       <button data-tab="dev">휴대폰 등록</button>
       <button data-tab="send">발송 설정</button>
     </div>
 
     <div data-pane="day">
+      <div class="card todo-card" id="todo" aria-live="polite" hidden></div>
       <div class="toolbar split">
         <div class="tb day-nav"><button class="btn sm ghost fit" id="d-prev" aria-label="전날">‹</button><input type="date" id="d-date" aria-label="날짜"><button class="btn sm ghost fit" id="d-next" aria-label="다음 날">›</button><button class="btn sm ghost fit" id="d-today">오늘</button></div>
         <div class="tb tb-end"><button class="btn sm ghost" id="d-add">출근 입력</button><button class="btn sm ghost" id="d-add-out">퇴근 입력</button><button class="btn sm ghost" id="d-shift">근무 바꾸기</button></div>
@@ -132,7 +133,7 @@
     <p class="muted" id="reg-left"></p>
     <p class="muted" style="text-align:left">· 안드로이드: QR을 찍으면 바로 등록됩니다.<br>· 아이폰: QR을 찍은 뒤 안내대로 <b>홈 화면에 추가</b> → 앱을 열고 위 코드 입력.</p>
     <p class="notice warn" style="text-align:left">직원이 <b>관리자 앞에서 본인 휴대폰으로</b> 바로 등록하게 해 주세요. 코드·QR을 메신저로 보내거나 다른 사람이 대신 등록하면 대리 출근에 쓰일 수 있습니다.</p>
-    <button class="btn block ghost" id="reg-close">닫기</button>
+    <button class="btn block ghost" id="reg-close" data-close>닫기</button>
   </div>
 </div>
 
@@ -151,7 +152,7 @@
     </div>
     <p class="muted" id="mn-help">같은 날 기존 기록이 있으면 이 입력으로 대체됩니다.</p>
     <label class="check" id="mn-notify-wrap" hidden><input type="checkbox" id="mn-notify" checked> 이미 팀룸에 발송된 날이라 정정 메시지를 보냅니다</label>
-    <div style="display:flex;gap:8px"><button class="btn ghost" id="mn-cancel" style="flex:1">취소</button><button class="btn" id="mn-save" style="flex:2">저장</button></div>
+    <div style="display:flex;gap:8px"><button class="btn ghost" id="mn-cancel" data-close style="flex:1">취소</button><button class="btn" id="mn-save" style="flex:2">저장</button></div>
   </div>
 </div>
 
@@ -172,7 +173,7 @@
     <label class="check" id="sh-rest-wrap" hidden><input type="checkbox" id="sh-rest"> 30분 휴게를 쓰고 4시간 30분 근무</label>
     <label class="field"><span>사유 (선택)</span><input id="sh-memo" placeholder="예: 외부 일정, 근무 교대" maxlength="60"></label>
     <p class="muted" id="sh-help">그날 그 사람만 바뀝니다. 휴가시스템의 근무일정과 휴가 사용 내역은 바뀌지 않습니다.</p>
-    <div class="fx-btns"><button class="btn ghost" id="sh-cancel">취소</button><button class="btn" id="sh-save">저장</button></div>
+    <div class="fx-btns"><button class="btn ghost" id="sh-cancel" data-close>취소</button><button class="btn" id="sh-save">저장</button></div>
     <button class="linkbtn" id="sh-remove" hidden>바꾼 근무 지우기(원래 근무로)</button>
   </div>
 </div>
@@ -186,13 +187,13 @@
     <div class="field"><span>퇴근 시각</span><div class="time-mid"><input type="time" id="mo-time" data-midnote="mo-midnote" aria-label="퇴근 시각"><button type="button" class="btn sm ghost" data-mid="mo-time">자정 24:00</button></div><small class="mid-note" id="mo-midnote" hidden>자정 24:00으로 기록됩니다</small></div>
     <label class="field"><span>메모</span><input id="mo-memo" placeholder="예: 퇴근 QR 깜빡함, 전화 확인"></label>
     <p class="muted">퇴근 QR을 안 찍었거나 잘못 찍은 날 실제 퇴근 시각을 넣습니다. 그날 출근 기록이 없으면 퇴근만 기록됩니다(출근은 [출근 입력]으로).</p>
-    <div style="display:flex;gap:8px"><button class="btn ghost" id="mo-cancel" style="flex:1">취소</button><button class="btn" id="mo-save" style="flex:2">저장</button></div>
+    <div style="display:flex;gap:8px"><button class="btn ghost" id="mo-cancel" data-close style="flex:1">취소</button><button class="btn" id="mo-save" style="flex:2">저장</button></div>
   </div>
 </div>
 
-<script src="config.js?v=2612181536"></script>
-<script src="vendor/qrcode.js?v=2612181536"></script>
-<script src="common.js?v=2612181536"></script>
-<script src="admin.js?v=2612181536"></script>
+<script src="config.js?v=2612310815"></script>
+<script src="vendor/qrcode.js?v=2612310815"></script>
+<script src="common.js?v=2612310815"></script>
+<script src="admin.js?v=2612310815"></script>
 </body>
 </html>
