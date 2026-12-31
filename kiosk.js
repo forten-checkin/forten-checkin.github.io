@@ -34,11 +34,13 @@
   const dimmed = () => document.body.classList.contains('k-dim');
   let scene = null, sceneCv = null; // 어두운 화면일 때 카메라 앞 모습(움직임 판단)
   /* 통신 끊김 대비: 보내지 못한 스캔을 저장해 두었다가 10초마다 다시 보냄.
-   * 서버는 QR을 읽은 시각으로 기록하고, 읽은 뒤 10분(QR_SEND_MS)까지 받아 줌 → 여유를 두고 9분 지나면 버림 */
+   * 서버는 QR을 읽은 시각으로 기록하고, 읽은 뒤 10분(QR_SEND_MS)까지 받아 줌 → 여유를 두고 9분 지나면 출퇴근으로는 못 보내고,
+   * '보내지 못한 스캔'(missed)으로 옮겨 연결되면 누가 언제 찍었는지 관리자에게 알림(kiosk.missed) */
   const QK = 'potenKioskQueue.v1';
   const SCAN_KEEP_MS = 9 * 60000;
   const CONFIRM_KEEP_MS = 110000; // 출근/퇴근 선택 확인 토큰은 서버에서 120초
-  let queue = loadQueue();
+  const MK = 'potenKioskMissed.v1';
+  let queue = loadList(QK), missed = loadList(MK);
   let flushing = false;
 
   function load() { try { return JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { return null; } }
@@ -89,6 +91,7 @@
   function subjectOf(action, d) {
     if (action === 'scan') return d.frames.map(f => f.text + '@' + f.at).join('|') + (d.unsynced ? '|u' : '');
     if (action === 'scan.confirm') return (d.token || '') + '.' + (d.choice || '');
+    if (action === 'kiosk.missed') return d.items.map(x => x.dev + '@' + x.at).join('|');
     return '';
   }
   async function signed(action, data, k) {
@@ -102,29 +105,63 @@
     if (!kkey) return api(action, Object.assign({}, data, { kioskId: kiosk.kioskId, kioskToken: kiosk.kioskToken }), timeoutMs);
     return apiSigned(action, () => signed(action, data || {}, kkey), timeoutMs);
   }
-  function loadQueue() { try { const q = JSON.parse(localStorage.getItem(QK) || '[]'); return Array.isArray(q) ? q : []; } catch (e) { return []; } }
-  function saveQueue() {
-    try { localStorage.setItem(QK, JSON.stringify(queue)); } catch (e) {}
+  function loadList(key) { try { const q = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(q) ? q : []; } catch (e) { return []; } }
+  /** 저장하고 다시 읽어 확인. 저장 공간이 없거나 막혀 있으면 false(화면에 '저장했습니다'라고 하지 않게) */
+  function store(key, list) {
+    try { const s = JSON.stringify(list); localStorage.setItem(key, s); return localStorage.getItem(key) === s; } catch (e) { return false; }
+  }
+  function saveQueue() { const ok = store(QK, queue); showQueue(); return ok; }
+  /** 화면 아래 안내: 보내기를 기다리는 건수와 가장 오래된 것이 몇 분 됐는지, 관리자에게 알릴 건수 */
+  function showQueue() {
     const el = $('k-queue');
     if (!el) return;
-    el.hidden = !queue.length;
-    el.textContent = '보내지 못한 기록 ' + queue.length + '건 · 연결되면 자동으로 보냅니다';
+    el.hidden = !queue.length && !missed.length;
+    const old = queue.length ? Math.max(0, Math.floor((Clock.now() - Math.min.apply(null, queue.map(x => x.at))) / 60000)) : 0;
+    el.textContent = [queue.length ? '전송 대기 ' + queue.length + '건' + (old >= 1 ? '(가장 오래된 것 ' + old + '분 전)' : '') + ' · 연결되면 자동으로 보냅니다' : '',
+      missed.length ? '보내지 못한 기록 ' + missed.length + '건 · 연결되면 관리자에게 알립니다' : ''].filter(Boolean).join(' / ');
   }
-  function enqueue(item) { queue.push(item); saveQueue(); flushSoon(); }
+  /** 보내기 목록에 넣음 → 태블릿에 저장됐으면 true. 저장하지 못해도 화면이 켜져 있는 동안은 계속 보냄 */
+  function enqueue(item) { queue.push(item); const ok = saveQueue(); flushSoon(); return ok; }
+  /** 끝내 출퇴근으로 기록하지 못한 스캔 → 관리자에게 알릴 목록으로(QR 유효시간은 늘리지 않음) */
+  function addMissed(dev, at, why) {
+    if (!dev || missed.some(x => x.dev === dev && x.at === at)) return;
+    missed = missed.concat({ dev: dev, at: at, why: why }).slice(-30);
+    store(MK, missed); showQueue(); flushSoon();
+  }
+  const devOf = it => it.dev || (it.frames ? it.frames[1].text.split('.')[1] : '');
+  async function sendMissed() {
+    if (!missed.length) return;
+    const items = missed.slice();
+    await kapi('kiosk.missed', { items: items }, 30000);
+    missed = missed.filter(x => !items.some(y => y.dev === x.dev && y.at === x.at));
+    store(MK, missed); showQueue();
+  }
+  /** 바로 기록하지 못했을 때 화면: 태블릿에 저장됨(주황, 전송 대기) / 저장도 못 함(빨강) */
+  function showPending(saved, hm) {
+    if (saved) {
+      showResult('hold', '<div class="big">전송 대기 중</div>' + (hm ? '<div class="sub">' + esc(hm) + ' 스캔 저장</div>' : '') + '<div class="msg">지금 서버와 연결되지 않아 태블릿에 저장했습니다.<br>연결되면 찍은 시각으로 자동으로 보냅니다.<br>잠시 뒤 출근 앱에서 기록을 확인해 주세요.</div>', 5000);
+      beep('hold');
+    } else {
+      showResult('err', '<div class="big">저장하지 못했습니다</div>' + (hm ? '<div class="sub">' + esc(hm) + '</div>' : '') + '<div class="msg">서버와 연결되지 않고 태블릿에도 저장되지 않았습니다.<br><b>지금 시각을 관리자에게 알려 주세요.</b></div>', 6000);
+      beep(false);
+    }
+  }
   let flushTimer = null;
-  function flushSoon() { clearTimeout(flushTimer); flushTimer = setTimeout(flushQueue, 10000); }
+  function flushSoon() { clearTimeout(flushTimer); flushTimer = setTimeout(flushQueue, queue.length ? 10000 : 30000); }
   /** 저장해 둔 스캔·확인을 차례로 다시 보냄. 아직 통신이 안 되면 그대로 두고 10초 뒤 다시 */
   async function flushQueue() {
     clearTimeout(flushTimer);
     if (flushing || !kiosk) return;
     flushing = true;
+    showQueue();
     try {
       while (queue.length) {
         const it = queue[0];
         const keep = it.type === 'confirm' ? CONFIRM_KEEP_MS : SCAN_KEEP_MS;
         if (Clock.now() - it.at > keep) {
+          addMissed(devOf(it), it.scanAt || it.at, it.type === 'confirm' ? 'choice' : 'expired');
           queue.shift(); saveQueue();
-          toast(it.type === 'confirm' ? '통신이 끊겨 출근/퇴근 선택을 보내지 못했습니다. 관리자에게 알려 주세요.' : '통신이 오래 끊겨 기록 1건을 보내지 못했습니다. 다시 찍어 주세요.', 'err');
+          toast('통신이 오래 끊겨 기록 1건을 보내지 못했습니다. 연결되면 관리자에게 알립니다.', 'err');
           continue;
         }
         let r;
@@ -137,33 +174,38 @@
           queue.shift(); saveQueue();
           // 앞서 보낸 요청이 실제로는 서버에 도착했던 경우: 이미 기록됨
           if (/이미 사용한 QR|이미 처리했습니다/.test(e.message)) continue;
+          addMissed(devOf(it), it.scanAt || it.at, 'refused');
           toast('늦게 보낸 기록이 처리되지 않았습니다: ' + e.message, 'err');
           continue;
         }
         queue.shift(); saveQueue();
-        delayedResult(r);
+        delayedResult(r, it);
       }
+      if (!queue.length) await sendMissed();
+    } catch (e) { /* 아직 못 보냄: 10초 뒤 다시 */
     } finally {
       flushing = false;
-      if (queue.length) flushSoon();
+      if (queue.length || missed.length) flushSoon();
     }
   }
   /** 늦게 보낸 결과: 본인은 이미 떠났을 수 있으므로 큰 화면 대신 알림으로 */
-  function delayedResult(r) {
+  function delayedResult(r, it) {
+    const dev = devOf(it), at = it.scanAt || it.at;
     if (r.day) { day = r.day; renderBoard(); }
     if (r.action === 'choose') {
       // 고를 사람이 없으므로 서버 기본값(휴가 없는 날 17시 전 출근, 아니면 퇴근)으로
-      enqueue({ type: 'confirm', token: r.token, choice: '', at: Clock.now() });
+      enqueue({ type: 'confirm', token: r.token, choice: '', at: Clock.now(), dev: dev, scanAt: at });
       return;
     }
-    if (r.action === 'confirmEarly') { toast(r.name + ' 님의 이른 퇴근(' + r.earlyMin + '분)은 확인을 받지 못해 기록하지 않았습니다.', 'err'); return; }
+    if (r.action === 'ignoreIn' && r.inAt && toMin(r.inAt) > toMin(Clock.hm(at))) addMissed(dev, at, 'refused'); // 더 이른 출근이 늦게 도착: 관리자가 확인
+    if (r.action === 'confirmEarly') { addMissed(dev, at, 'early'); toast(r.name + ' 님의 이른 퇴근(' + r.earlyMin + '분)은 확인을 받지 못해 기록하지 않았습니다.', 'err'); return; }
     const what = r.action === 'in' || r.action === 'late' ? '출근 ' + r.inAt + (r.action === 'late' || r.lateMin > 0 ? '(지각)' : '')
       : r.action === 'out' || r.action === 'outChange' ? '퇴근 ' + r.outAt
       : r.action === 'ignoreIn' ? '이미 출근(' + r.inAt + ')' : r.action === 'ignoreOut' ? '이미 퇴근(' + r.outAt + ')' : '처리됨';
     toast('늦게 보낸 기록: ' + r.name + ' ' + what);
     if (day && day.allDone && (r.action === 'in' || r.action === 'late')) kapi('kiosk.dispatch', {}, 60000).catch(() => {});
   }
-  window.addEventListener('online', () => { if (queue.length) flushQueue(); });
+  window.addEventListener('online', () => { if (queue.length || missed.length) flushQueue(); });
 
   /* ───── 기기 시계 확인 ─────
    * 서버와 시각을 맞춘 뒤 태블릿 시계가 바뀌면(설정에서 변경, 잠들었다 깸) 읽은 시각을 믿을 수 없음 → 서버와 다시 맞춘 뒤에 QR을 받음.
@@ -215,8 +257,8 @@
     tick();
     loadStatus();
     setInterval(tick, 1000);
-    saveQueue();
-    if (queue.length) flushQueue();
+    showQueue();
+    if (queue.length || missed.length) flushQueue();
   }
 
   async function loadStatus() {
@@ -471,9 +513,7 @@
       if (e.network || e.retry) {
         // 통신 끊김·서버가 잠깐 바쁨: 읽은 QR을 저장해 두었다가 자동으로 다시 보냄(서버는 읽은 시각으로 기록)
         cool[dev] = mono() + 15000;
-        enqueue({ type: 'scan', frames: frames, at: at, unsynced: unsynced });
-        showResult('info', '<div class="big">저장했습니다</div><div class="msg">지금은 서버와 연결이 원활하지 않습니다.<br>찍은 시각으로 저장해 두었다가 연결되면 자동으로 보냅니다.<br>그대로 가셔도 됩니다.</div>', 4500);
-        beep(true);
+        showPending(enqueue({ type: 'scan', frames: frames, at: at, unsynced: unsynced }), Clock.hm(at));
         return;
       }
       cool[dev] = mono() + 5000;
@@ -516,7 +556,7 @@
 
   /** 출근 기록 없이 오후에 찍음 → [출근]/[퇴근] 선택. 10초 동안 안 고르면 서버 기본값(휴가 없는 날 17시 전 출근, 아니면 퇴근) */
   function askChoice(r, dev) {
-    const def = r.defaultChoice === 'in' ? '출근' : '퇴근';
+    const def = r.defaultChoice === 'in' ? '출근' : '퇴근', askedAt = Clock.now();
     let left = 10, done = false;
     const send = async choice => {
       if (done) return;
@@ -525,9 +565,7 @@
       try { handleScanResult(await kapi('scan.confirm', { token: r.token, choice: choice }, 30000), dev); }
       catch (e) {
         if (e.network || e.retry) {
-          enqueue({ type: 'confirm', token: r.token, choice: choice, at: Clock.now() });
-          showResult('info', '<div class="big">저장했습니다</div><div class="msg">잠시 뒤 자동으로 보냅니다. 그대로 가셔도 됩니다.</div>', 4000);
-          beep(true);
+          showPending(enqueue({ type: 'confirm', token: r.token, choice: choice, at: Clock.now(), dev: dev, scanAt: askedAt }), Clock.hm(askedAt));
           return;
         }
         showResult('err', '<div class="big">기록하지 못했습니다</div><div class="msg">' + esc(e.message) + '</div>', 4000); beep(false);
@@ -545,6 +583,7 @@
 
   /** 퇴근 예정보다 많이 이른 퇴근 → [퇴근 기록]을 눌러야 기록. 10초 동안 안 누르면 취소 */
   function askEarly(r, dev) {
+    const askedAt = Clock.now();
     let left = 10, done = false;
     const finish = () => { done = true; clearInterval(timer); };
     showResult('ask', '<div class="big">' + esc(r.name) + '</div><div class="msg">퇴근 예정 ' + esc(r.outPlan) + '보다 ' + r.earlyMin + '분 이릅니다.<br>퇴근이 맞으면 [퇴근 기록]을 눌러 주세요.</div>'
@@ -566,9 +605,7 @@
         try { handleScanResult(await kapi('scan.confirm', { token: r.token, choice: 'out' }, 30000), dev); }
         catch (e) {
           if (e.network || e.retry) {
-            enqueue({ type: 'confirm', token: r.token, choice: 'out', at: Clock.now() });
-            showResult('info', '<div class="big">저장했습니다</div><div class="msg">잠시 뒤 자동으로 보냅니다. 그대로 가셔도 됩니다.</div>', 4000);
-            beep(true);
+            showPending(enqueue({ type: 'confirm', token: r.token, choice: 'out', at: Clock.now(), dev: dev, scanAt: askedAt }), Clock.hm(askedAt));
             return;
           }
           showResult('err', '<div class="big">기록하지 못했습니다</div><div class="msg">' + esc(e.message) + '</div>', 4000); beep(false);
@@ -593,6 +630,16 @@
   function beep(ok) {
     try {
       if (!audioCtx) return;
+      if (ok === 'hold') { // 전송 대기: 중간 음 두 번(성공·실패 소리와 구분)
+        [0, 0.22].forEach(d => {
+          const o2 = audioCtx.createOscillator(), g2 = audioCtx.createGain(), s = audioCtx.currentTime + d;
+          o2.frequency.value = 523; o2.connect(g2); g2.connect(audioCtx.destination);
+          g2.gain.setValueAtTime(0.25, s); g2.gain.exponentialRampToValueAtTime(0.001, s + 0.18);
+          o2.start(s); o2.stop(s + 0.18);
+        });
+        if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
+        return;
+      }
       const o = audioCtx.createOscillator(), g = audioCtx.createGain();
       o.frequency.value = ok ? 880 : 220;
       o.connect(g); g.connect(audioCtx.destination);

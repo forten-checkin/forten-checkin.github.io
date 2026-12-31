@@ -199,7 +199,8 @@
     if (!cred) return;
     render();
     // QR 화면에서는 출근 완료를 알아채려고 15초마다 확인(너무 잦으면 서버·휴가시스템 파일 호출이 늘어남)
-    pollTimer = setTimeout(refresh, mode() === 'qr' ? 15000 : 60000);
+    // 다른 앱을 보고 있으면(화면이 가려짐) 묻지 않고, 돌아오면 바로 새로 받음(아래 visibilitychange)
+    pollTimer = setTimeout(() => { if (!document.hidden) refresh(); }, mode() === 'qr' ? 15000 : 60000);
   }
 
   /** 출퇴근 QR을 쓸 수 있는 시간: 주간 07:30~, 15시 근무 13:30~ (내 qrFrom) ~ 공기계 꺼지는 시각(kioskTo) */
@@ -236,6 +237,8 @@
     if (mc && mc.review && !mc.review.confirmedAt) {
       h += '<button class="review-banner" data-review="' + esc(mc.review.ym) + '"><span><b>' + Number(mc.review.ym.slice(5, 7)) + '월 근무기록을 확인해 주세요</b><small>'
         + esc(dateKoShort(mc.review.deadline)) + '까지 · 고칠 곳은 정정 요청, 이상 없으면 확인</small></span><em>확인하기 ›</em></button>';
+    } else if (mc && mc.review && (mc.review.changed || []).length) {
+      h += '<button class="review-banner" data-review="' + esc(mc.review.ym) + '"><span><b>확인한 뒤 바뀐 기록이 있습니다</b><small>' + mc.review.changed.map(d => esc(dateKoShort(d))).join(', ') + '</small></span><em>보기 ›</em></button>';
     }
     const big = (t, msg) => '<div class="state-big">' + t + '</div>' + (msg ? '<p class="state-msg">' + msg + '</p>' : '');
     const times = (a, av, b, bv) => '<div class="state-times"><div><small>' + a + '</small><b>' + esc(av || '-') + '</b></div><div><small>' + b + '</small><b>' + esc(bv || '-') + '</b></div></div>';
@@ -345,7 +348,7 @@
   });
 
   setInterval(tick, 250);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && cred) refresh(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && cred && !fetching) refresh(); });
 
   window.Poten.configBanner();
   if (cred) startMain(); else showRegister();

@@ -1,6 +1,6 @@
 /* 관리자 화면: 일별 현황·수동 입력, 휴대폰 등록/해제, 월별 기록 */
 (function () {
-  const { api, Clock, esc, boardHtml, qrSvg, toast, pad, pick } = window.Poten;
+  const { api, Clock, esc, boardHtml, qrSvg, toast, toMin, pad, pick } = window.Poten;
   const LS = 'potenAdminKey.v1';
   const $ = id => document.getElementById(id);
 
@@ -90,15 +90,21 @@
         const more = x.list && x.n > x.list.length ? '<button type="button" data-todo="' + i + '">외 ' + (x.n - x.list.length) + '건</button>' : '';
         const head = '<span class="t"><b' + (x.bad ? ' class="bad"' : '') + '>' + esc(x.title) + (x.n ? ' ' + x.n + '건' : '') + '</b><small>' + esc(x.text) + '</small></span>';
         // 날짜·사람이 있는 항목은 하나씩 누르고, 나머지는 줄 전체가 버튼
-        return '<li>' + (x.list ? '<div class="todo-row">' + head + '</div><div class="todo-who">' + x.list.map(p => '<button type="button" data-todo-date="' + esc(p.date) + '">' + esc(dayLabel(p.date).replace(' ', '')) + ' ' + esc(p.name) + '</button>').join('') + more + '</div>'
+        return '<li>' + (x.list ? '<div class="todo-row">' + head + '</div><div class="todo-who">' + x.list.map(p => '<button type="button" data-todo-date="' + esc(p.date) + '" data-todo-emp="' + esc(p.empId || '') + '">' + esc(dayLabel(p.date).replace(' ', '')) + ' ' + esc(p.name) + (p.time ? ' ' + esc(p.time) : '') + '</button>').join('') + more + '</div>'
           : x.go ? '<button type="button" class="todo-row" data-todo="' + i + '">' + head + '<i aria-hidden="true">›</i></button>' : '<div class="todo-row">' + head + '</div>') + '</li>';
-      }).join('') + '</ul>' : '');
+      }).join('') + '</ul>' : '') + statusLine(todoData.status);
+  }
+  /** 할 일 아래 작은 글씨: 공기계 마지막 연결·마지막 백업 */
+  function statusLine(s) {
+    if (!s) return '';
+    const md = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10)), k = s.kiosk;
+    return '<p class="todo-status"><span>공기계 연결 ' + (k ? (k.slice(0, 10) === todayStr() ? '' : md(k) + ' ') + k.slice(11, 16) : '기록 없음') + '</span><span' + (s.backupBad ? ' class="bad"' : '') + '>마지막 백업 ' + (s.backup ? md(s.backup) : '아직 없음') + '</span></p>';
   }
   function goDay(date) { $('d-date').value = date; document.querySelector('.tabs button[data-tab="day"]').click(); return loadDay(); }
   $('todo').addEventListener('click', async e => {
     if (e.target.closest('#todo-again')) return loadTodo();
     const d = e.target.closest('[data-todo-date]'), t = e.target.closest('[data-todo]');
-    if (d) { await goDay(d.dataset.todoDate); $('d-board').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    if (d) { todoFlow = true; return goPerson(d.dataset.todoDate, d.dataset.todoEmp); }
     if (!t) return;
     const go = todoData.items[Number(t.dataset.todo)].go;
     if (go.tab === 'day') { await goDay(go.date); $('send-panel').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
@@ -106,7 +112,39 @@
     document.querySelector('.tabs button[data-tab="month"]').click();
   });
   /** 기록을 고친 뒤: 그날 현황과 할 일을 같이 새로 */
-  function changed() { loadDay(); loadTodo(); }
+  function changed() {
+    monthPre = null; // 로그인 때 미리 받아 둔 월별 기록은 고치기 전 것이라 버림
+    loadDay(); loadTodo().then(showNext);
+  }
+
+  /* ───── 할 일에서 바로 그 사람으로 → 고치면 다음 사람 안내 ───── */
+  let todoFlow = false;
+  async function goPerson(date, empId) {
+    if (empId) rowOpen[date + '|' + empId] = true;
+    $('todo-next').hidden = true;
+    await goDay(date);
+    const m = empId && $('d-board').querySelector('.row-more[data-more="' + empId + '"]'), li = m && m.closest('.row');
+    if (!li) { $('d-board').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    li.classList.add('hit');
+    li.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const b = li.querySelector('.row-actions button');
+    if (b) b.focus({ preventScroll: true });
+  }
+  const todoPeople = () => (todoData ? todoData.items : []).reduce((a, x) => a.concat(x.list || []), []);
+  function showNext() {
+    if (!todoFlow) return;
+    const el = $('todo-next'), l = todoPeople(), n = (todoData ? todoData.items : []).reduce((a, x) => a + (x.list ? x.n : 0), 0);
+    if (!l.length) todoFlow = false;
+    el.innerHTML = l.length ? '<span>남은 확인 <b>' + n + '건</b></span><button type="button" class="btn sm" data-todo-date="' + esc(l[0].date) + '" data-todo-emp="' + esc(l[0].empId || '') + '">다음: ' + esc(dayLabel(l[0].date).replace(' ', '')) + ' ' + esc(l[0].name) + '</button>'
+      : '<span class="ok">✓ 확인할 사람을 모두 처리했습니다</span>';
+    el.innerHTML += '<button type="button" class="linkbtn" id="todo-next-x" aria-label="다음 안내 닫기">닫기</button>';
+    el.hidden = false;
+  }
+  $('todo-next').addEventListener('click', e => {
+    if (e.target.closest('#todo-next-x')) { todoFlow = false; $('todo-next').hidden = true; return; }
+    const b = e.target.closest('[data-todo-date]');
+    if (b) goPerson(b.dataset.todoDate, b.dataset.todoEmp);
+  });
 
   /* ───── 일별 현황 ───── */
   let daySeq = 0; // ‹ ›를 빠르게 누르면 앞 날짜 응답이 늦게 올 수 있음 → 마지막 요청만 그림(날짜칸과 명단이 어긋나 다른 날에 입력되지 않게)
@@ -349,6 +387,8 @@
     const b = e.target.closest('button[data-r]');
     if (b) setReason(reason === b.dataset.r ? '' : b.dataset.r);
   });
+  /** 지금 보고 있는 날 그 사람의 기록(출퇴근 순서를 입력 화면에서 먼저 확인) */
+  const recOn = (date, empId) => { const p = curDay && curDay.date === date ? curDay.people.find(x => x.empId === empId) : null; return p && p.recordId ? p : null; };
   /** 저장할 메모: 지각·현장출근은 그대로, 기타는 적은 사유 */
   const reasonMemo = () => reason === '기타' ? $('mn-memo').value.trim() : reason;
   $('mn-cancel').onclick = () => { $('m-manual').hidden = true; };
@@ -357,6 +397,8 @@
     if (!$('mn-slot').value) return toast('인정 출근 시각을 골라 주세요.', 'err');
     if (!editing && !reason) return toast('수동입력 사유를 골라 주세요.', 'err');
     if (reason === '기타' && !$('mn-memo').value.trim()) { $('mn-memo').focus(); return toast('기타 사유를 적어 주세요.', 'err'); }
+    const rec = recOn($('mn-date').value, $('mn-emp').value);
+    if (rec && rec.outAt && toMin($('mn-slot').value) >= toMin(rec.outAt)) return toast('인정 출근(' + $('mn-slot').value + ')이 이미 기록된 퇴근(' + rec.outAt + ')보다 빨라야 합니다. 출근 시각을 확인하거나 퇴근 시각을 먼저 고쳐 주세요.', 'err');
     btn.disabled = true;
     try {
       const notify = !$('mn-notify-wrap').hidden && $('mn-notify').checked;
@@ -387,6 +429,8 @@
   $('mo-save').onclick = async () => {
     const btn = $('mo-save');
     if (!$('mo-time').value) return toast('퇴근 시각을 입력해 주세요.', 'err');
+    const rec = recOn($('mo-date').value, $('mo-emp').value), out = toMin($('mo-time').value) || 1440; // 00:00 = 자정 24:00
+    if (rec && rec.inAt && out <= toMin(rec.inAt)) return toast('퇴근 시각이 출근(' + rec.inAt + ')보다 늦어야 합니다. 자정 퇴근은 00:00으로 넣어 주세요.', 'err');
     btn.disabled = true;
     try {
       await call('admin.manual', { kind: 'out', date: $('mo-date').value, empId: $('mo-emp').value, out: $('mo-time').value, memo: $('mo-memo').value });
@@ -557,16 +601,29 @@
   /* ───── 월별 기록 ───── */
   /* 로그인 뒤 이번 달 월별 기록을 미리 받아 둠(서버 왕복 2초): 3분 안에 월별 탭을 열면 그대로 씀. 한 번 쓰면 버림(다음부터는 새로) */
   let monthPre = null, openYm = '';
+  /* 달·보기를 빠르게 바꾸면 앞 요청의 응답이 늦게 올 수 있음 → 마지막 요청만 그림. monthFor: 지금 monthRows가 어느 달 것인지(비어 있으면 아직 없음) */
+  let monthSeq = 0, monthFor = '', monthLoading = '';
+  /** CSV 버튼: 표로 내려받을 수 있는 보기에서만, 받은 달과 고른 달이 같을 때만 누를 수 있음 */
+  function csvButton() {
+    const v = $('m-view').value, b = $('m-csv');
+    b.hidden = v === 'report' || v === 'fixes';
+    b.textContent = v === 'issues' ? '이상 목록(CSV) 내려받기' : '엑셀(CSV) 내려받기';
+    b.disabled = !monthFor || monthFor !== $('m-ym').value;
+  }
   function prefetchMonth(ym) {
     setTimeout(() => { monthPre = { ym: ym, at: Date.now(), p: call('admin.month', { ym: ym }) }; monthPre.p.catch(() => {}); }, 1000);
   }
   async function loadMonth() {
-    const el = $('m-table'), ym = $('m-ym').value;
+    const el = $('m-table'), ym = $('m-ym').value, seq = ++monthSeq;
     const pre = monthPre && monthPre.ym === ym && Date.now() - monthPre.at < 180000 ? monthPre.p : null;
     monthPre = null; monthStale = false;
+    monthRows = []; monthIssues = []; monthFor = ''; monthLoading = ym; report = null; fixesData = null; // 앞 달 내용이 남아 새 달 이름으로 내려받거나 확정되지 않게
+    $('m-sum').hidden = true; csvButton(); wideReport();
     el.innerHTML = '<div class="empty">불러오는 중…</div>';
     try {
       const r = await (pre ? pre.catch(() => call('admin.month', { ym: ym })) : call('admin.month', { ym: ym }));
+      if (seq !== monthSeq) return;
+      monthLoading = ''; monthFor = ym;
       // 출근 기록 + 기록이 없는 휴가자·미체크자를 날짜 → 직원정보 '번호' 순으로
       const idx = {}; (r.order || []).forEach((id, i) => { idx[id] = i; });
       const rank = id => (id in idx ? idx[id] : 999);
@@ -578,10 +635,11 @@
       const people = monthRows.slice().sort((a, b) => rank(a.empId) - rank(b.empId)).filter(x => !seen[x.empId] && (seen[x.empId] = true));
       sel.innerHTML = '<option value="">전체 직원</option>' + people.map(x => '<option value="' + esc(x.empId) + '">' + esc(x.name) + '</option>').join('');
       sel.value = people.some(x => x.empId === keep) ? keep : '';
-      report = null; // 달을 바꾸면 보고서도 다시
       if (ym !== openYm) { openDays.clear(); openYm = ym; }
       renderMonth();
     } catch (e) {
+      if (seq !== monthSeq) return;
+      monthLoading = '';
       $('m-sum').hidden = true;
       el.innerHTML = '<div class="notice err">' + esc(e.message) + '</div>';
     }
@@ -612,8 +670,12 @@
   function wideReport() { document.body.classList.toggle('rep-wide', !document.querySelector('[data-pane="month"]').hidden && $('m-view').value === 'report'); }
   let monthStale = false; // 정정 요청을 처리해 기록이 바뀜 → 전체 기록·이상 목록을 다시 받음
   function renderMonth() {
-    wideReport();
-    if (monthStale && ['all', 'issues'].indexOf($('m-view').value) >= 0) { monthStale = false; return loadMonth(); }
+    wideReport(); csvButton();
+    if (['all', 'issues'].indexOf($('m-view').value) >= 0) {
+      if (monthLoading === $('m-ym').value) return; // 받는 중: 오면 그림
+      if (monthStale || monthFor !== $('m-ym').value) return loadMonth();
+      monthSeq++; // 보고서·정정 요청을 받던 중이면 그 응답은 버림
+    }
     if ($('m-view').value === 'issues') return renderIssues();
     if ($('m-view').value === 'report') return report && report.ym === $('m-ym').value ? renderReport() : loadReport();
     if ($('m-view').value === 'fixes') return loadFixes();
@@ -682,13 +744,39 @@
 
   /* ───── 월 근무기록보고서: 미리보기·확정·해제 (docs/2단계-설계.md) ───── */
   async function loadReport() {
-    const el = $('m-table');
+    const el = $('m-table'), seq = ++monthSeq;
+    monthLoading = ''; report = null;
     $('m-sum').hidden = true;
     el.innerHTML = '<div class="empty">보고서 만드는 중…</div>';
     try {
-      report = await call('admin.report', { ym: $('m-ym').value });
-      renderReport();
-    } catch (e) { el.innerHTML = '<div class="notice err">' + esc(e.message) + '</div>'; }
+      const r = await call('admin.report', { ym: $('m-ym').value });
+      if (seq !== monthSeq) return;
+      report = r; renderReport();
+    } catch (e) { if (seq === monthSeq) el.innerHTML = '<div class="notice err">' + esc(e.message) + '</div>'; }
+  }
+  /** 확정 전에 볼 것이 남은 가짓수(퇴근 미체크는 자동으로 채워지므로 세지 않음). 남아 있어도 확정은 할 수 있음 */
+  function closeLeft(r) {
+    const c = r.check || {}, rv = r.review || {};
+    return ['miss', 'slot', 'trip'].filter(k => (c[k] || []).length).length + (rv.pending ? 1 : 0) + (r.canConfirm && (rv.unconfirmed || []).length ? 1 : 0) + ((rv.changed || []).length ? 1 : 0);
+  }
+  /** 월 마감 확인 목록: 날짜·이름을 누르면 그날 그 사람으로 이동 */
+  function closeList(r) {
+    const c = r.check, rv = r.review || {}, left = closeLeft(r);
+    const chips = l => '<div class="todo-who">' + l.map(x => '<button type="button" data-go-date="' + esc(x.date) + '" data-go-emp="' + esc(x.empId) + '">' + esc(dayLabel(x.date).replace(' ', '')) + ' ' + esc(x.name) + '</button>').join('') + '</div>';
+    const row = (n, title, unit, body, note) => { // note: 처리하지 않아도 되는 참고 항목
+      const head = '<i class="ck ' + (n ? note ? 'info' : 'wait' : 'ok') + '" aria-hidden="true">' + (n ? note ? 'i' : '!' : '✓') + '</i><span class="t">' + title + '</span><b>' + (n ? n + unit : '없음') + '</b>';
+      return n && body ? '<li><details><summary>' + head + '</summary><div class="ck-body">' + (note ? '<p>' + note + '</p>' : '') + body + '</div></details></li>' : '<li><div class="ck-row">' + head + '</div></li>';
+    };
+    const go = t => '<button type="button" class="btn sm ghost" data-go-fixes>' + t + '</button>';
+    return '<section class="close-list"><h3>월 마감 확인 ' + (left ? '<span class="wait">남은 항목 ' + left + '가지</span>' : r.canConfirm ? '<span class="ok">모두 확인했습니다. 확정할 수 있습니다</span>' : '<span class="ok">지금까지 남은 것이 없습니다</span>') + '</h3><ul>'
+      + row(c.miss.length, '출근 기록 없음', '건', chips(c.miss))
+      + row(c.slot.length, '지각 인정 시각 미입력', '건', chips(c.slot))
+      + row(c.trip.length, '교육·출장 확인', '건', chips(c.trip))
+      + row(rv.pending || 0, '처리 안 한 정정 요청', '건', go('정정 요청 보기'))
+      + (r.canConfirm ? row((rv.unconfirmed || []).length, '이상 없음 확인 안 한 직원', '명', '<p>' + (rv.unconfirmed || []).map(esc).join(', ') + (rv.deadline ? ' · 확인 마감 ' + esc(rv.deadline.slice(5).replace('-', '/')) : '') + '</p>') : '')
+      + row((rv.changed || []).length, '확인한 뒤 기록이 바뀐 직원', '명', chips((rv.changed || []).reduce((a, x) => a.concat(x.dates.map(d => ({ date: d, empId: x.empId, name: x.name }))), [])))
+      + row(c.out.length, '퇴근 미체크', '건', chips(c.out), '퇴근 예정 시각으로 자동 기록됩니다. 실제 시각을 아는 날만 고치면 됩니다.')
+      + '</ul></section>';
   }
   function renderReport() {
     const r = report, st = r.state || {}, el = $('m-table');
@@ -700,12 +788,12 @@
         + '<button class="btn sm ghost" id="rep-unlock">확정 해제</button>';
     } else {
       head += '<span><b>확정 전</b> · 빈칸(고칠 것) <b class="' + (r.needFix ? 'bad' : '') + '">' + r.needFix + '</b>건 · 자동 기록(' + esc(r.mark) + ') ' + r.auto + '건</span>'
-        + (r.canConfirm ? '<button class="btn sm" id="rep-confirm">확정하고 보고서 파일 만들기</button>' : '<span class="muted">달이 끝난 뒤 확정할 수 있습니다</span>')
+        + (r.canConfirm ? '<button class="btn sm' + (closeLeft(r) ? ' ghost' : '') + '" id="rep-confirm">확정하고 보고서 파일 만들기</button>' : '<span class="muted">달이 끝난 뒤 확정할 수 있습니다</span>')
         + '<span id="rep-preview-wrap"><button class="btn sm ghost" id="rep-preview" title="확정하지 않고 지금 기록으로 같은 양식의 구글 시트 파일을 만듭니다">미리보기 파일 만들기</button></span>';
     }
     head += '</div>';
     const rv = r.review || {};
-    head += '<div class="rep-review">직원 확인 <b>' + (rv.confirmed || 0) + '/' + r.people.length + '</b>명' + ((rv.unconfirmed || []).length ? ' · 미확인: ' + rv.unconfirmed.map(esc).join(', ') : '')
+    if (!st.locked && r.check) head += closeList(r); else head += '<div class="rep-review">직원 확인 <b>' + (rv.confirmed || 0) + '/' + r.people.length + '</b>명' + ((rv.unconfirmed || []).length ? ' · 미확인: ' + rv.unconfirmed.map(esc).join(', ') : '')
       + ' · 처리 안 한 정정 요청 <b class="' + (rv.pending ? 'bad' : '') + '">' + (rv.pending || 0) + '</b>건' + (rv.pending ? ' <button class="linkbtn" id="rep-go-fixes">정정 요청 보기</button>' : '')
       + (rv.deadline ? ' · 확인 마감 ' + esc(rv.deadline.slice(5).replace('-', '/')) : '')
       + (st.original ? ' · <a href="' + esc(st.original.url) + '" target="_blank" rel="noopener">원본 파일</a>' + (st.original.pdf ? ' (<a href="' + esc(st.original.pdf) + '" target="_blank" rel="noopener">PDF</a>)' : '') : '') + '</div>';
@@ -725,10 +813,18 @@
       const tip = c.miss ? '기록 없음 — 눌러서 그날 일별 현황에서 입력' : c.auto ? '체크하지 않아 예정 시각으로 자동 기록' : '';
       return '<td class="' + cls + '" data-date="' + d.date + '"' + (c.miss ? ' tabindex="0" role="button" aria-label="' + esc(dayLabel(d.date)) + ' 기록 없음, 일별 현황에서 입력"' : '') + (tip ? ' title="' + tip + '"' : '') + '>' + c.lines.map((t, j) => j === 2 ? '<small>' + esc(t).replace(/~/g, '~<wbr>') + '</small>' : esc(t)).join('<br>') + '</td>'; // 셋째 줄(반차·시차·출장)은 칸 폭에 맞게 작게
     };
-    const blocks = people.map(p => '<div class="rep-person"><div class="rep-who">사용자번호 ' + (p.no === 999 ? '-' : p.no) + ' · <b>' + esc(p.name) + '</b> · ' + esc(r.dept) + '</div>'
+    // 휴대폰: 31칸 표 대신 사람마다 요약(빈칸 날짜를 누르면 그날로). 표는 [전체 표 보기]로
+    const mini = p => {
+      const at = f => p.cells.map((c, i) => (f(c) ? r.days[i].date : '')).filter(Boolean), miss = at(c => c.miss), auto = at(c => c.auto), lv = at(c => c.leave);
+      return '<div class="rep-mini"><span class="' + (miss.length ? 'bad' : '') + '">빈칸 <b>' + miss.length + '</b></span><span>자동 기록 <b>' + auto.length + '</b></span><span>종일 휴가 <b>' + lv.length + '</b></span>'
+        + (miss.length ? '<div class="todo-who">' + miss.map(d => '<button type="button" data-go-date="' + d + '" data-go-emp="' + esc(p.empId) + '">' + esc(dayLabel(d).replace(' ', '')) + '</button>').join('') + '</div>' : '') + '</div>';
+    };
+    const blocks = people.map(p => '<div class="rep-person"><div class="rep-who">사용자번호 ' + (p.no === 999 ? '-' : p.no) + ' · <b>' + esc(p.name) + '</b> · ' + esc(r.dept) + '</div>' + mini(p)
       + '<div class="table-scroll"><table class="rep-grid"><thead><tr>' + dayHead + '</tr></thead><tbody><tr>' + p.cells.map(cellHtml).join('') + '</tr></tbody></table></div></div>').join('');
-    el.innerHTML = '<div class="rep-title">' + esc(r.title) + '<small>근무기간 ' + esc(r.period) + '</small></div>' + head + (blocks || '<div class="empty">재직자가 없습니다.</div>')
+    el.innerHTML = '<div class="rep-title">' + esc(r.title) + '<small>근무기간 ' + esc(r.period) + '</small></div>' + head + '<button type="button" class="btn sm ghost rep-toggle" id="rep-toggle" aria-pressed="false">전체 표 보기</button>' + (blocks || '<div class="empty">재직자가 없습니다.</div>')
       + '<p class="muted rep-note">' + esc(r.mark) + ' 체크하지 않아 인정 출근·퇴근 예정 시각으로 자동 기록 · <span class="rep-key miss"></span> 기록 없음(누르면 그날 일별 현황) · 확정하면 같은 양식의 구글 시트 파일을 만들어 드라이브 "포텐 출근체크 보고서" 폴더에 둡니다. 파일에서 [파일 → 다운로드]로 엑셀·PDF를 받아 제출하세요.</p>';
+    el.classList.remove('rep-full');
+    $('rep-toggle').onclick = e => { const on = el.classList.toggle('rep-full'); e.target.textContent = on ? '요약으로 보기' : '전체 표 보기'; e.target.setAttribute('aria-pressed', on); };
     const cf = $('rep-confirm'); if (cf) cf.onclick = () => confirmReport(false);
     const gf = $('rep-go-fixes'); if (gf) gf.onclick = () => { $('m-view').value = 'fixes'; renderMonth(); };
     const ul = $('rep-unlock'); if (ul) ul.onclick = unlockReport;
@@ -736,7 +832,7 @@
     if (pv) pv.onclick = async () => {
       pv.disabled = true; pv.textContent = '만드는 중…';
       try {
-        const res = await call('admin.reportPreview', { ym: $('m-ym').value });
+        const res = await call('admin.reportPreview', { ym: r.ym });
         $('rep-preview-wrap').innerHTML = '<a class="btn sm ghost" href="' + esc(res.url) + '" target="_blank" rel="noopener">미리보기 파일 열기 ↗</a>'
           + (res.pdf ? ' <a class="btn sm ghost" href="' + esc(res.pdf) + '" target="_blank" rel="noopener">PDF로 보기</a>' : '');
         toast('미리보기 파일을 만들었습니다. 확정본이 아니며 잠기지 않습니다.', 'ok');
@@ -746,25 +842,27 @@
   /* ───── 정정 요청(직원 요청 승인·반려, 관리자 수정 기록)·직원 확인 현황 ───── */
   let fixesData = null;
   async function loadFixes() {
-    const el = $('m-table');
+    const el = $('m-table'), seq = ++monthSeq;
+    monthLoading = '';
     $('m-sum').hidden = true;
     el.innerHTML = '<div class="empty">불러오는 중…</div>';
-    try { fixesData = await call('admin.fixes', { ym: $('m-ym').value }); renderFixes(); }
-    catch (e) { el.innerHTML = '<div class="notice err">' + esc(e.message) + '</div>'; }
+    try { const r = await call('admin.fixes', { ym: $('m-ym').value }); if (seq !== monthSeq) return; fixesData = r; renderFixes(); }
+    catch (e) { if (seq === monthSeq) el.innerHTML = '<div class="notice err">' + esc(e.message) + '</div>'; }
   }
-  const FIX_CLS = { '대기': 'pending', '승인': 'done', '반려': 'missing', '관리자 수정': 'manual' };
+  const FIX_CLS = { '대기': 'pending', '승인': 'done', '반려': 'missing', '관리자 수정': 'manual', '시간 조정': 'manual' };
   function renderFixes() {
     const r = fixesData, el = $('m-table');
     const emp = $('m-emp').value;
     const list = r.fixes.filter(x => !emp || x.empId === emp).sort((a, b) => (a.state === '대기' ? 0 : 1) - (b.state === '대기' ? 0 : 1) || a.date.localeCompare(b.date));
     const ok = r.people.filter(p => p.confirmedAt);
     let h = '<div class="rep-status"><span>직원 확인 <b>' + ok.length + '/' + r.people.length + '</b>명 · 처리할 요청 <b class="' + (r.pending ? 'bad' : '') + '">' + r.pending + '</b>건 · 확인 마감 ' + esc(r.deadline) + (r.locked ? ' · <b>확정된 달</b>(처리하려면 보고서에서 확정 해제)' : '') + '</span></div>'
-      + '<div class="fix-people">' + r.people.map(p => '<span class="' + (p.confirmedAt ? 'ok' : '') + '" title="' + esc(p.confirmedAt ? '확인 ' + p.confirmedAt : '아직 확인 안 함') + '">' + (p.confirmedAt ? '✓ ' : '') + esc(p.name) + '</span>').join('') + '</div>';
+      + '<div class="fix-people">' + r.people.map(p => { const ch = (p.changed || []).length;
+        return '<span class="' + (ch ? 'chg' : p.confirmedAt ? 'ok' : '') + '" title="' + esc(p.confirmedAt ? '처음 확인 ' + p.confirmedAt + (p.againAt ? ' · 다시 확인 ' + p.againAt : '') + (ch ? ' · 그 뒤 바뀐 날 ' + p.changed.map(d => dayLabel(d)).join(', ') : '') : '아직 확인 안 함') + '">' + (p.confirmedAt ? '✓ ' : '') + esc(p.name) + (ch ? ' · 확인 후 변경 ' + ch + '일' : p.againAt ? ' · 재확인' : '') + '</span>'; }).join('') + '</div>';
     if (!list.length) { el.innerHTML = h + '<div class="empty">정정 요청이 없습니다.</div>'; return; }
     h += '<div class="fix-list">' + list.map(x => {
       const d = x.date.slice(5).replace('-', '/');
       const pair = (a, b) => (a ? '<span class="from">' + esc(a) + '</span>' : '<span class="none">없음</span>') + ' → <b>' + esc(b) + '</b>';
-      const what = [x.toIn ? '출근 ' + pair(x.fromIn, x.toIn) : '', x.toOut ? '퇴근 ' + pair(x.fromOut, x.toOut) : ''].filter(Boolean).join('<br>');
+      const adj = x.state === '시간 조정', what = !x.toIn && !x.toOut ? '기록 삭제 (출근 ' + esc(x.fromIn || '없음') + ' · 퇴근 ' + esc(x.fromOut || '없음') + ')' : [x.toIn ? (adj ? '인정 출근 ' : '출근 ') + pair(x.fromIn, x.toIn) : '', x.toOut ? (adj ? '퇴근 예정 ' : '퇴근 ') + pair(x.fromOut, x.toOut) : ''].filter(Boolean).join('<br>');
       const act = x.state === '대기' && !r.locked
         ? '<div class="fix-act"><input type="time" data-in="' + esc(x.id) + '" value="' + esc(x.toIn) + '"' + (x.toIn ? '' : ' disabled title="출근은 요청하지 않음"') + '>'
           + '<input type="time" data-out="' + esc(x.id) + '" value="' + esc(x.toOut === '24:00' ? '00:00' : x.toOut) + '"' + (x.toOut ? ' title="자정 퇴근은 00:00(24:00으로 반영)"' : ' disabled title="퇴근은 요청하지 않음"') + '>'
@@ -803,6 +901,9 @@
 
   // 칸을 누르면 그날 일별 현황으로
   $('m-table').addEventListener('click', e => {
+    const g = e.target.closest('[data-go-date]');
+    if (g) { goPerson(g.dataset.goDate, g.dataset.goEmp); return; }
+    if (e.target.closest('[data-go-fixes]')) { $('m-view').value = 'fixes'; renderMonth(); return; }
     const td = e.target.closest('.rep-grid td[data-date]');
     if (!td || td.classList.contains('future')) return;
     $('d-date').value = td.dataset.date;
@@ -811,7 +912,8 @@
   });
   $('m-table').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.rep-grid td[tabindex]')) { e.preventDefault(); e.target.click(); } });
   async function confirmReport(force) {
-    const ym = $('m-ym').value;
+    if (!report) return;
+    const ym = report.ym;
     if (!force && !confirm(ym + ' 근무기록보고서를 확정할까요?\n확정하면 그달 기록은 확정을 해제하기 전까지 고칠 수 없습니다.')) return;
     const btn = $('rep-confirm');
     if (btn) { btn.disabled = true; btn.textContent = '보고서 파일 만드는 중…'; }
@@ -833,16 +935,16 @@
     if (reason === null) return;
     if (!reason.trim()) return toast('사유를 적어야 해제할 수 있습니다.', 'err');
     try {
-      await call('admin.reportUnlock', { ym: $('m-ym').value, reason: reason.trim() });
+      await call('admin.reportUnlock', { ym: report.ym, reason: reason.trim() });
       toast('확정을 해제했습니다. 고친 뒤 다시 확정해 주세요.', 'ok');
       loadReport();
     } catch (e) { toast(e.message, 'err'); }
   }
 
   $('m-csv').onclick = () => {
-    if ($('m-view').value === 'report') return toast('보고서는 [확정] 뒤 만들어지는 구글 시트 파일에서 엑셀·PDF로 내려받습니다.', 'err');
-    if ($('m-view').value === 'fixes') return toast('정정 내역은 최종 확정 때 보고서 파일의 \'정정 내역\' 시트로 만들어집니다.', 'err');
-    if (!monthRows.length && !monthIssues.length) return toast('먼저 조회해 주세요.', 'err');
+    const ym = monthFor; // 파일 이름도 고른 달이 아니라 받은 기록의 달로
+    if (!ym || ym !== $('m-ym').value) return toast('기록을 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.', 'err');
+    if (!monthRows.length && !monthIssues.length) return toast('내려받을 기록이 없습니다.', 'err');
     // 엑셀에서 =,+,-,@ 로 시작하는 값이 수식으로 실행되지 않도록 앞에 ' 를 붙임
     const q = v => { let t = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
     const empName = () => { const o = $('m-emp').selectedOptions[0]; return $('m-emp').value && o ? '_' + o.textContent : ''; };
@@ -850,12 +952,12 @@
       const rows = shownIssues();
       if (!rows.length) return toast('이상 항목이 없습니다.', 'err');
       const lines = [['날짜', '이름', '직원ID', '구분', '내용'].map(q).join(',')].concat(rows.map(x => [x.date, x.name, x.empId, x.kind, x.text].map(q).join(',')));
-      return downloadCsv(lines, '출퇴근이상_' + $('m-ym').value + empName() + '.csv');
+      return downloadCsv(lines, '출퇴근이상_' + ym + empName() + '.csv');
     }
     const rows = shownMonthRows(), who = empName();
     const lines = [['날짜', '이름', '직원ID', '출근', '퇴근', '퇴근구분', '인정출근', '퇴근예정', '스캔시각', '구분', '메모'].map(q).join(',')]
       .concat(rows.map(x => [x.date, x.name, x.empId, x.inAt || '', outOf(x), x.outKind || '', x.slot, x.off, x.scanAt, kindOf(x), x.memo].map(q).join(',')));
-    downloadCsv(lines, '출퇴근기록_' + $('m-ym').value + who + '.csv');
+    downloadCsv(lines, '출퇴근기록_' + ym + who + '.csv');
   };
   function downloadCsv(lines, name) {
     const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });

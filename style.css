@@ -514,3 +514,46 @@ button.todo-row:hover .t b { text-decoration: underline; text-underline-offset: 
   .rep-wide .rep-grid th, .rep-wide .rep-grid td { width: auto; min-width: 34px; }
   .rep-wide .rep-grid td small { overflow-wrap: anywhere; }
 }
+/* 할 일: 상태 한 줄, 누른 사람 표시, 다음 사람 안내 */
+.todo-status { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; color: var(--sub); font-variant-numeric: tabular-nums; }
+.todo-status .bad { color: var(--missing); font-weight: 600; }
+.board-list .row.hit { background: #fbf7ec; box-shadow: 0 0 0 6px #fbf7ec; border-radius: 4px; }
+.todo-next { position: sticky; top: 8px; z-index: 5; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 12px; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: #fff; font-size: 14px; box-shadow: 0 4px 14px rgba(28,27,24,.08); }
+.todo-next > span { flex: 1; min-width: 0; }
+.todo-next .ok { color: var(--done); font-weight: 600; }
+/* 월 마감 확인 목록 */
+.close-list { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 14px; }
+.close-list h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 0; padding: 12px 14px; font-size: 16px; }
+.close-list h3 span { font-size: 14px; font-weight: 600; }
+.close-list h3 .wait { color: var(--leave); }
+.close-list h3 .ok { color: var(--done); }
+.close-list ul { list-style: none; margin: 0; padding: 0; }
+.close-list li { border-top: 1px solid var(--line); }
+.close-list summary, .ck-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 14px; font-size: 15px; }
+.close-list summary { cursor: pointer; list-style: none; }
+.close-list summary::-webkit-details-marker { display: none; }
+.close-list summary::after { content: "›"; font-size: 20px; color: var(--sub); transition: transform .15s; }
+.close-list details[open] > summary::after { transform: rotate(90deg); }
+.close-list .t { flex: 1; min-width: 0; }
+.close-list b { font-variant-numeric: tabular-nums; }
+.ck-row { color: var(--sub); }
+.ck-row b { font-weight: 500; }
+.ck { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; border-radius: 50%; font-style: normal; font-size: 13px; font-weight: 700; }
+.ck.ok { background: var(--done-bg); color: var(--done); }
+.ck.wait { background: var(--leave-bg); color: var(--leave); }
+.ck.info { background: var(--soft); color: var(--sub); }
+.ck-body { padding: 2px 14px 10px 46px; font-size: 14px; }
+.ck-body p { margin: 0 0 8px; color: var(--sub); }
+.fix-people span.chg { background: var(--leave-bg); color: var(--leave); font-weight: 700; }
+/* 휴대폰 보고서: 사람마다 요약, 31칸 표는 눌러서 */
+.rep-mini, .rep-toggle { display: none; }
+@media (max-width: 719px) {
+  .ck-body { padding-left: 14px; }
+  .rep-toggle { display: block; width: 100%; margin-bottom: 12px; }
+  #m-table:not(.rep-full) .rep-person { padding: 12px 0; margin: 0; border-top: 1px solid var(--line); }
+  #m-table:not(.rep-full) .rep-person .table-scroll { display: none; }
+  #m-table:not(.rep-full) .rep-mini { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 2px 0; font-size: 14px; color: var(--sub); font-variant-numeric: tabular-nums; }
+  .rep-mini b { color: var(--ink); }
+  .rep-mini .bad, .rep-mini .bad b { color: var(--missing); }
+  .rep-mini .todo-who { width: 100%; padding: 6px 0 0; }
+}

@@ -5,7 +5,7 @@
  * opt.store(선택) → 받은 월 기록을 보관할 저장소(localStorage 등), opt.who() → 누구의 기록인지(다른 사람 것은 보여 주지 않음)
  *   보관해 둔 기록이 있으면 먼저 보여 주고 뒤에서 새로 받음(서버 왕복 2초를 기다리지 않게) */
 (function () {
-  const { apiSigned, esc, toast, pad, pick } = window.Poten;
+  const { apiSigned, esc, toast, pad, pick, toMin } = window.Poten;
   const $ = id => document.getElementById(id);
   function dateKo(d) { return d ? Number(d.slice(5, 7)) + '월 ' + Number(d.slice(8, 10)) + '일(' + '일월화수목금토'.charAt(new Date(d + 'T12:00:00+09:00').getUTCDay()) + ')' : ''; }
 
@@ -65,7 +65,7 @@
         else body.innerHTML = '<div class="notice err">' + esc(e.message) + '</div>';
       }
     }
-    const FIX_TAG = { '대기': '<span class="flag wait">정정 요청 중</span>', '승인': '<span class="flag ok">정정 승인</span>', '반려': '<span class="flag bad">정정 반려</span>', '관리자 수정': '<span class="flag">관리자 수정</span>' };
+    const FIX_TAG = { '대기': '<span class="flag wait">정정 요청 중</span>', '승인': '<span class="flag ok">정정 승인</span>', '반려': '<span class="flag bad">정정 반려</span>', '관리자 수정': '<span class="flag">관리자 수정</span>', '시간 조정': '<span class="flag">인정 시각 조정</span>' };
     /** 아직 고치지 않은 미체크 날: [{ date, what }]. 정정 요청을 보낸 날은 빼고, 오늘은 아직 근무 중일 수 있어 뺌 */
     function missDays(r) {
       const asked = {};
@@ -79,7 +79,8 @@
       const mon = Number(r.ym.slice(5, 7));
       let top = '';
       if (rv.locked) top = '<div class="mm-review done">' + mon + '월 기록은 확정되었습니다. 고칠 곳은 관리자에게 알려 주세요.</div>';
-      else if (rv.canConfirm && rv.confirmedAt) top = '<div class="mm-review done">✓ ' + mon + '월 기록 이상 없음 확인 (' + esc(String(rv.confirmedAt).slice(5, 16)) + ')<small>고칠 곳이 생기면 날짜를 눌러 정정 요청할 수 있습니다.</small></div>';
+      else if (rv.canConfirm && rv.confirmedAt && (rv.changed || []).length) top = '<div class="mm-review"><div><b>확인한 뒤 바뀐 기록이 있습니다</b><small>' + rv.changed.map(d => esc(dateKoShort(d))).join(', ') + ' · 날짜를 누르면 지금 기록이 보입니다</small></div><button class="btn sm" id="mm-ok" data-again="1">바뀐 내용 확인</button></div>';
+      else if (rv.canConfirm && rv.confirmedAt) top = '<div class="mm-review done">✓ ' + mon + '월 기록 이상 없음 확인 (' + esc(String(rv.confirmedAt).slice(5, 16)) + (rv.againAt ? ' · 바뀐 내용 확인 ' + esc(String(rv.againAt).slice(5, 16)) : '') + ')<small>고칠 곳이 생기면 날짜를 눌러 정정 요청할 수 있습니다.</small></div>';
       else if (rv.canConfirm) top = '<div class="mm-review"><div><b>' + mon + '월 근무기록을 확인해 주세요</b><small>' + esc(dateKoShort(rv.deadline)) + '까지 · 고칠 날짜를 누르면 정정 요청</small>'
         + (missDays(r).length ? '<em>미체크 ' + missDays(r).length + '일이 남아 있습니다</em>' : '') + '</div><button class="btn sm" id="mm-ok">이상 없음 확인</button></div>';
       else top = '<p class="muted mm-hint">기록이 다른 날은 날짜를 눌러 정정 요청을 보낼 수 있습니다.</p>';
@@ -154,7 +155,7 @@
       let ph = '';
       if (pend) ph = '<div class="notice warn">처리 중인 요청이 있습니다(' + esc([pend.toIn && '출근 ' + pend.toIn, pend.toOut && '퇴근 ' + pend.toOut].filter(Boolean).join(' · ')) + ', ' + esc(pend.reason) + '). 다시 보내면 새 요청으로 바뀝니다. <button class="linkbtn" id="fx-withdraw" data-id="' + esc(pend.id) + '">요청 취소</button></div>';
       else if (last && last.state === '반려') ph = '<div class="notice err">지난 요청이 반려되었습니다' + (last.memo ? ': ' + esc(last.memo) : '') + '</div>';
-      else if (last) ph = '<div class="notice ok">' + esc(last.state === '승인' ? '정정 요청이 승인되었습니다.' : '관리자가 고친 기록입니다.') + '</div>';
+      else if (last) ph = '<div class="notice ok">' + esc(last.state === '승인' ? '정정 요청이 승인되었습니다.' : last.state === '시간 조정' ? '관리자가 인정 시각을 조정한 기록입니다.' : '관리자가 고친 기록입니다.') + '</div>';
       $('fx-pending').innerHTML = ph;
       $('m-fix').hidden = false;
     }
@@ -176,6 +177,8 @@
       const inC = inV && inV !== (x.inAt || '') ? inV : '', outC = outN && outN !== (x.outAt || '') ? outN : '';
       if (!inC && !outC) return toast('고칠 출근 또는 퇴근 시각을 입력해 주세요.', 'err');
       if (!fxReason) return toast('사유를 골라 주세요.', 'err');
+      const inF = inC || x.inAt, outF = outC || x.outAt; // 고치지 않은 쪽은 지금 기록과 견줌
+      if (inF && outF && toMin(inF) >= toMin(outF)) return toast('출근(' + inF + ')이 퇴근(' + outF + ')보다 빨라야 합니다. 둘 다 확인해 주세요. 자정 퇴근은 00:00으로 넣으면 됩니다.', 'err');
       const memo = $('fx-memo').value.trim();
       if (fxReason === '기타' && !memo) { $('fx-memo').focus(); return toast('사유를 적어 주세요.', 'err'); }
       const btn = $('fx-send'); btn.disabled = true;
@@ -192,8 +195,8 @@
       if (li && mmData) return openFix(li.dataset.date);
       if (e.target.closest('#mm-ok')) {
         const mon = Number(mmYm.slice(5, 7));
-        const miss = mmData ? missDays(mmData) : [];
-        if (!confirm(miss.length
+        const miss = mmData ? missDays(mmData) : [], again = !!e.target.closest('[data-again]');
+        if (!again && !confirm(miss.length
           ? mon + '월에 미체크가 ' + miss.length + '일 있습니다.\n' + miss.slice(0, 6).map(x => '· ' + dateKoShort(x.date) + ' ' + x.what).join('\n') + (miss.length > 6 ? '\n· 외 ' + (miss.length - 6) + '일' : '')
             + '\n\n고칠 곳이 있으면 [취소]한 뒤 날짜를 눌러 정정 요청해 주세요.\n그대로 이상 없음으로 확인할까요?'
           : mon + '월 근무기록에 이상이 없음을 확인합니다.')) return;
